@@ -48,6 +48,12 @@
 - 임시 캐릭터 토핑에 Codex 텍스처. 정식 캐릭터는 고등어 초밥 그림(`C:\hobby\_assets\mackerel\`) → 사용자가 Meshy 변환 대기.
 - **아직 직접 플레이로 확인 안 함**: 장애물 세기·주기, 한 판 끝까지. 봇은 새 장애물을 모름.
 
+## 스팀 연결 (2026-12-07)
+- Steamworks.NET `2025.165.0`을 패키지로 넣었다(`Packages/manifest.json`, git 주소).
+- `Runtime/Steam/SteamSession.cs`: 게임 시작 때 스팀에 붙고(`SteamSession.Online`, `PersonaName`), 스팀이 없으면 혼자 플레이로 넘어간다. 배치 모드에서는 붙지 않는다.
+- App ID는 개발용 **480**(Spacewar)이다. 본인 App ID가 나오면 `SteamSession.AppId`와 프로젝트 루트 `steam_appid.txt`를 바꾼다.
+- 초기화까지만 했다. 친구 방·네트워크는 2단계(넷코드 결정 뒤)다.
+
 ## 보류 (2026-11-17)
 - **캐릭터 정식 3D 모델 (앞당겨 하기로 했다가 보류)**: 사용자 판단 "임시 도형 캐릭터가 콘셉트와 너무 다름" → AI 이미지→3D(Meshy)로 고등어 초밥 1개 시안을 만들기로 함 → **다음으로 미룸**. 다시 시작할 때: 입력 이미지(고등어 시트 정면·3/4·뒤 자르기, 땀방울 제거)부터, Meshy 웹 에이전트(Meshy 7.1, PBR, 텍스처 4096, 30 크레딧) 또는 무료 TRELLIS.2(MIT). Hunyuan3D는 라이선스상 한국 제외라 금지. 결과 FBX·GLB를 받아 `tools/character-preview`로 콘셉트와 나란히 비교.
 

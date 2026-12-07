@@ -1,6 +1,7 @@
 {
   "dependencies": {
     "com.ramenvr.autopilot": "file:com.ramenvr.autopilot-1.0.1.tgz",
+    "com.rlabrecque.steamworks.net": "https://github.com/rlabrecque/Steamworks.NET.git?path=/com.rlabrecque.steamworks.net#2025.165.0",
     "com.unity.ai.navigation": "2.0.15",
     "com.unity.collab-proxy": "2.13.6",
     "com.unity.ide.rider": "3.0.40",

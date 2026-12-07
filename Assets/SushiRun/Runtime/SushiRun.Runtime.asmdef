@@ -3,7 +3,8 @@
     "rootNamespace": "SushiRun.Runtime",
     "references": [
         "SushiRun.Core",
-        "Unity.InputSystem"
+        "Unity.InputSystem",
+        "com.rlabrecque.steamworks.net"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
