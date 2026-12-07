@@ -40,8 +40,8 @@ codex exec --skip-git-repo-check -s workspace-write "<프롬프트: 그림마다
    - **무료 도구로 한다 (2026-12-07 결정)**: TRELLIS.2(MIT)를 Hugging Face 데모에서 돌린다. 공식 데모(`microsoft/TRELLIS.2`)는
      GPU 요청 시간이 길어 무료 계정에서 오류가 나므로 커뮤니티 사본 `cpuai/TRELLIS-2`를 쓴다(무료 계정 로그인, 하루 사용량 제한).
      이 PC 그래픽카드(GTX 1060 3GB)로는 직접 돌릴 수 없다.
-   - 받은 GLB 원본은 `C:\hobby\_assets\<캐릭터>d\`에 둔다.
-   - 받은 GLB는 Blender(`C:\Program Files\Blender Foundation\Blender 5.3lender.exe`)로 창 없이 정리한다.
+   - 받은 GLB 원본은 `C:\hobby\_assets\<캐릭터>\3d\`에 둔다.
+   - 받은 GLB는 Blender(`C:\Program Files\Blender Foundation\Blender 5.3\blender.exe`)로 창 없이 정리한다.
      ```bash
      blender -b --python tools/character-3d/process_glb.py -- <입력.glb> <출력 폴더> rice_body 0.78 24000 1.15
      ```
