@@ -2,7 +2,7 @@
 // 출발 → 미로(가로 벽 4개의 틈을 찾아 지나가기, 막다른 벽 2개) → 체크포인트 1
 // → 튀는 발판으로 높은 단 2개 넘기(첫 단 위에 휘두르는 막대) → 체크포인트 2 → 출렁이는 쿠션 3개 → 체크포인트 3
 // → 좌우로 미는 쿠션 2개 → 결승. 약 119 m, +Z 방향. 아래 볼풀로 떨어지면 3초 뒤 마지막 체크포인트에서 부활.
-// 1차 아트(색 재질 + 코드 메시), 그림 텍스처는 아직 없어요.
+// 텍스처·배경 그림은 Resources/Bouncy (Codex), 소품은 DecorKit.
 using UnityEngine;
 
 namespace SushiRun.Runtime
@@ -22,16 +22,18 @@ namespace SushiRun.Runtime
 
             CourseKit.Lighting(new Color(1f, 0.98f, 0.92f), 1.35f, new Vector3(55f, -30f, 0f),
                 new Color(0.80f, 0.90f, 1f), new Color(0.78f, 0.80f, 0.86f), new Color(0.52f, 0.50f, 0.56f),
-                new Color(0.78f, 0.90f, 1f), 120f, 380f);
+                new Color(0.78f, 0.90f, 1f), 220f, 700f);
 
-            Material red = SinkKit.Mat(new Color(0.96f, 0.32f, 0.30f), 0.6f);
-            Material yellow = SinkKit.Mat(new Color(1f, 0.84f, 0.26f), 0.6f);
-            Material blue = SinkKit.Mat(new Color(0.30f, 0.60f, 0.96f), 0.6f);
-            Material green = SinkKit.Mat(new Color(0.42f, 0.82f, 0.46f), 0.6f);
-            Material purple = SinkKit.Mat(new Color(0.66f, 0.48f, 0.92f), 0.6f);
-            Material white = SinkKit.Mat(new Color(0.98f, 0.98f, 0.96f), 0.6f);
-            Material grass = SinkKit.Mat(new Color(0.56f, 0.80f, 0.46f), 0.2f);
-            CourseKit.Tray(root, -12f, 131f, 16f, -6f, 2.5f, blue, white, grass, null, 0f);
+            Material red = Vinyl(new Color(0.96f, 0.32f, 0.30f));
+            Material yellow = Vinyl(new Color(1f, 0.84f, 0.26f));
+            Material blue = Vinyl(new Color(0.30f, 0.60f, 0.96f));
+            Material green = Vinyl(new Color(0.42f, 0.82f, 0.46f));
+            Material purple = Vinyl(new Color(0.66f, 0.48f, 0.92f));
+            Material white = SinkKit.TexMat("Bouncy/vinyl_stars", 0.2f, Color.white, 0.6f);
+            Material stripes = SinkKit.TexMat("Bouncy/vinyl_stripes", 0.25f, Color.white, 0.6f);
+            Material grass = SinkKit.TexMat("Bouncy/grass_toy", 0.08f, Color.white, 0.2f);
+            CourseKit.Tray(root, -12f, 131f, 16f, -6f, 2.5f, blue, white, grass, null, 0f, yellow);
+            DecorKit.Backdrop3(root, "Bouncy/bouncy_backdrop", -12f, 131f, -4f, Owned);
             BallPit(root, -5.4f, new Material[] { red, yellow, blue, green, purple });
 
             // 1. 출발대
@@ -50,7 +52,7 @@ namespace SushiRun.Runtime
             // 바깥 울타리 (옆으로 떨어지지 않게)
             for (int s = -1; s <= 1; s += 2)
             {
-                CourseKit.Wall(root, "Fence", new Vector3(s * 8.4f, 0f, 23f), new Vector3(0.8f, WallH, 30f), red);
+                CourseKit.Wall(root, "Fence", new Vector3(s * 8.4f, 0f, 23f), new Vector3(0.8f, WallH, 30f), stripes);
             }
 
             // 3. 체크포인트 1
@@ -82,7 +84,109 @@ namespace SushiRun.Runtime
             // 9. 결승
             CourseKit.Finish(this, root, new Vector3(0f, 0f, 114f), FinishZ, yellow, red);
 
+            Decorate(root, new Material[] { red, yellow, blue, green, purple }, stripes);
             BuildBotPath();
+        }
+
+        /// <summary>공기 넣은 비닐 재질 (색을 입힌 흰 비닐 텍스처).</summary>
+        private static Material Vinyl(Color color)
+        {
+            return SinkKit.TexMat("Bouncy/vinyl_white", 0.3f, color, 0.6f);
+        }
+
+        /// <summary>장식 (판정 없음): 미로 벽 끝 공 모자, 모서리 탑과 깃발, 깃발 줄, 무지개 문, 풍선, 구름, 잔디 위 천막.</summary>
+        private void Decorate(Transform root, Material[] c, Material stripes)
+        {
+            var deco = new GameObject("Decor").transform;
+            deco.SetParent(root, false);
+            var rnd = new System.Random(5);
+            Material cloud = SinkKit.Mat(new Color(1f, 1f, 1f), 0.3f);
+            Material rope = SinkKit.Mat(new Color(0.96f, 0.96f, 0.94f), 0.3f);
+            Material pole = SinkKit.Mat(new Color(0.98f, 0.98f, 0.96f), 0.6f);
+            Material stripesUv = SinkKit.TexMat("Bouncy/vinyl_stripes", 2f, Color.white, 0.6f); // 원기둥·원뿔은 UV가 0~1이라 반복 수를 따로
+
+            // 미로 벽 끝·모서리의 공 모자
+            float[,] caps = { { 3f, 13f }, { -3f, 19f }, { -1f, 25f }, { 4f, 25f }, { 3f, 31f }, { -3f, 22.4f }, { 4f, 28.5f } };
+            for (int i = 0; i < caps.GetLength(0); i++)
+            {
+                DecorKit.Ball(deco, "WallCap", new Vector3(caps[i, 0], WallH + 0.25f, caps[i, 1]), Vector3.one * 1.3f, c[(i + 1) % c.Length], true);
+            }
+            // 모서리 탑 (미로 네 귀퉁이 + 출발·결승 양옆) + 깃발
+            float[,] towers = { { -8.4f, 8.4f }, { 8.4f, 8.4f }, { -8.4f, 37.6f }, { 8.4f, 37.6f }, { -6.6f, -1.6f }, { 6.6f, -1.6f }, { -6.6f, 118.6f }, { 6.6f, 118.6f } };
+            for (int i = 0; i < towers.GetLength(0); i++)
+            {
+                Tower(deco, new Vector3(towers[i, 0], 0f, towers[i, 1]), c[i % c.Length], c[(i + 2) % c.Length], stripesUv, pole);
+            }
+            // 코스를 가로지르는 깃발 줄 (높은 기둥 사이)
+            float[] bz = { 6f, 40.5f, 74.5f, 94.5f, 109f };
+            for (int i = 0; i < bz.Length; i++)
+            {
+                for (int s = -1; s <= 1; s += 2)
+                {
+                    DecorKit.Box(deco, "BuntingPole", new Vector3(s * 11f, 3.5f, bz[i]), new Vector3(0.4f, 12f, 0.4f), 0.15f, pole, Quaternion.identity);
+                    DecorKit.Ball(deco, "BuntingPoleCap", new Vector3(s * 11f, 9.7f, bz[i]), Vector3.one * 0.9f, c[(i + (s > 0 ? 1 : 3)) % c.Length]);
+                }
+                DecorKit.Bunting(deco, new Vector3(-11f, 9.2f, bz[i]), new Vector3(11f, 9.2f, bz[i]), 14, 1.6f, c, rope);
+            }
+            // 무지개 문 (체크포인트 2 앞)
+            for (int band = 0; band < 5; band++)
+            {
+                float r = 6.2f - band * 0.55f;
+                for (int k = 0; k <= 16; k++)
+                {
+                    float a = k / 16f * Mathf.PI;
+                    Vector3 p = new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r - 0.4f, 71.2f);
+                    DecorKit.Ball(deco, "Rainbow", p, new Vector3(1.3f, 1.3f, 1.1f), c[band], band == 0);
+                }
+            }
+            // 풍선 다발 (양옆 잔디와 쟁반 모서리)
+            for (int i = 0; i < 14; i++)
+            {
+                float side = i % 2 == 0 ? -1f : 1f;
+                Vector3 b = new Vector3(side * (18.5f + (i % 3) * 6f), 2.5f, -4f + i * 9.6f);
+                for (int k = 0; k < 3; k++)
+                {
+                    Vector3 top = b + new Vector3((k - 1) * 0.9f, 6.5f + k * 0.9f + (float)rnd.NextDouble(), (k % 2) * 0.7f);
+                    DecorKit.Ball(deco, "Balloon", top, new Vector3(1.7f, 2.1f, 1.7f), c[(i + k) % c.Length], true);
+                    Vector3 mid = (b + top) * 0.5f;
+                    ProtoMaterials.VisualPart(deco, "BalloonString", PrimitiveType.Cube, mid, new Vector3(0.04f, 0.04f, (top - b).magnitude), Quaternion.LookRotation((top - b).normalized), rope, false);
+                }
+                DecorKit.Box(deco, "BalloonWeight", b + Vector3.up * 0.3f, new Vector3(0.9f, 0.6f, 0.9f), 0.25f, c[(i + 2) % c.Length], Quaternion.identity);
+            }
+            // 구름
+            for (int i = 0; i < 9; i++)
+            {
+                float side = i % 2 == 0 ? -1f : 1f;
+                DecorKit.Cloud(deco, new Vector3(side * (30f + (i % 4) * 14f), 26f + (i % 3) * 7f, -10f + i * 22f), 9f + (i % 3) * 3f, cloud, i);
+            }
+            // 잔디 위 천막 (줄무늬 지붕)
+            for (int i = 0; i < 6; i++)
+            {
+                float side = i % 2 == 0 ? -1f : 1f;
+                Vector3 t = new Vector3(side * (31f + (i % 3) * 5f), 2.5f, 8f + i * 21f);
+                DecorKit.Cyl(deco, "TentBody", t + Vector3.up * 2.5f, 9f, 5f, c[(i + 1) % c.Length], Quaternion.identity, true);
+                DecorKit.Cone(deco, "TentRoof", t + Vector3.up * 5f, 5.6f, 5f, stripesUv, true);
+                DecorKit.Ball(deco, "TentTop", t + Vector3.up * 10.2f, Vector3.one * 1.1f, c[(i + 3) % c.Length]);
+            }
+            // 높은 단의 바느질 띠 + 별 (공기 넣은 놀이기구처럼)
+            float[] hz = { 53f, 67f };
+            float[] hl = { 8f, 6f };
+            for (int i = 0; i < hz.Length; i++)
+            {
+                DecorKit.Box(deco, "Seam", new Vector3(0f, 1.1f, hz[i]), new Vector3(8.12f, 0.22f, hl[i] + 0.12f), 0.1f, c[1], Quaternion.identity, false);
+                DecorKit.Box(deco, "Seam", new Vector3(0f, 0.2f, hz[i]), new Vector3(8.12f, 0.22f, hl[i] + 0.12f), 0.1f, c[1], Quaternion.identity, false);
+            }
+        }
+
+        /// <summary>공기 넣은 탑: 줄무늬 기둥 + 원뿔 지붕 + 깃발.</summary>
+        private static void Tower(Transform parent, Vector3 floor, Material body, Material roof, Material stripes, Material pole)
+        {
+            DecorKit.Cyl(parent, "TowerBody", floor + Vector3.up * 2.2f, 2.2f, 4.4f, stripes, Quaternion.identity, true);
+            DecorKit.Ring(parent, "TowerRing", floor + Vector3.up * 4.3f, 1.15f, 0.3f, body, Quaternion.identity);
+            DecorKit.Ring(parent, "TowerBase", floor + Vector3.up * 0.3f, 1.15f, 0.3f, body, Quaternion.identity);
+            DecorKit.Cone(parent, "TowerRoof", floor + Vector3.up * 4.5f, 1.6f, 2.4f, roof, true);
+            DecorKit.Box(parent, "FlagPole", floor + Vector3.up * 7.6f, new Vector3(0.08f, 1.6f, 0.08f), 0.03f, pole, Quaternion.identity, false);
+            DecorKit.Box(parent, "Flag", floor + new Vector3(0.4f, 8.1f, 0f), new Vector3(0.8f, 0.5f, 0.05f), 0.02f, body, Quaternion.identity, false);
         }
 
         /// <summary>미로 가로 벽 (x0 → x1, z 위치).</summary>

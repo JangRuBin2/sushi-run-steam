@@ -47,13 +47,29 @@ namespace SushiRun.Runtime
                 SinkKit.Part(root, "GatePillar", MeshKit.RoundedBox(new Vector3(0.6f, 4.8f, 0.6f), 0.2f), new Vector3(s * 5.3f, padTop.y + 2.4f, finishZ), Quaternion.identity, gateMat);
             }
             SinkKit.Part(root, "GateBeam", MeshKit.RoundedBox(new Vector3(12.2f, 0.6f, 0.8f), 0.2f), new Vector3(0f, padTop.y + 4.9f, finishZ), Quaternion.identity, gateMat);
+            SinkKit.Part(root, "GateBeamTop", MeshKit.RoundedBox(new Vector3(13.2f, 0.35f, 1.1f), 0.14f), new Vector3(0f, padTop.y + 5.4f, finishZ), Quaternion.identity, gateMat);
+            // 바둑판 무늬 결승 띠 (장식)
+            Material white = SinkKit.Mat(new Color(0.97f, 0.97f, 0.95f), 0.4f);
+            Material black = SinkKit.Mat(new Color(0.12f, 0.12f, 0.13f), 0.4f);
+            for (int row = 0; row < 2; row++)
+            {
+                for (int i = 0; i < 20; i++)
+                {
+                    ProtoMaterials.VisualPart(root, "Checker", PrimitiveType.Cube, new Vector3(-4.75f + i * 0.5f, padTop.y + 4.35f - row * 0.5f, finishZ),
+                        new Vector3(0.5f, 0.5f, 0.06f), Quaternion.identity, (i + row) % 2 == 0 ? white : black, false);
+                }
+            }
             GreyboxKit.Box(root, "FinishLine", new Vector3(0f, padTop.y + 0.005f, finishZ), new Vector3(10f, 0.01f, 0.5f), GreyboxKit.FinishColor, 0.4f, false);
             GameObject trigger = GreyboxKit.Trigger(root, "FinishTrigger", new Vector3(0f, padTop.y + 1.5f, finishZ), new Vector3(10f, 3f, 1f));
             trigger.AddComponent<FinishLine>().Level = level;
         }
 
-        private static void DiscParts(Transform t, float r, float thick, Material mat)
+        private static void DiscParts(Transform t, float r, float thick, Material mat, Material topMat = null)
         {
+            if (topMat != null)
+            {
+                SinkKit.Part(t, "Top", MeshKit.Disc(r * 0.93f), new Vector3(0f, 0.004f, 0f), Quaternion.identity, topMat, false);
+            }
             Vector2[] profile =
             {
                 new Vector2(0f, 0f), new Vector2(r * 0.92f, 0f), new Vector2(r, -0.1f), new Vector2(r, -thick + 0.1f),
@@ -64,20 +80,20 @@ namespace SushiRun.Runtime
         }
 
         /// <summary>가만히 있는 원판 (윗면 = topCenter).</summary>
-        public static Transform Disc(Transform root, string name, Vector3 topCenter, float radius, float thick, Material mat)
+        public static Transform Disc(Transform root, string name, Vector3 topCenter, float radius, float thick, Material mat, Material topMat = null)
         {
             var go = new GameObject(name);
             go.transform.SetParent(root, false);
             go.transform.localPosition = topCenter;
-            DiscParts(go.transform, radius, thick, mat);
+            DiscParts(go.transform, radius, thick, mat, topMat);
             return go.transform;
         }
 
         /// <summary>도는 원판.</summary>
-        public static Transform SpinDisc(Transform root, string name, Vector3 topCenter, float radius, float thick, float speedDeg, Material mat, Material stripeMat)
+        public static Transform SpinDisc(Transform root, string name, Vector3 topCenter, float radius, float thick, float speedDeg, Material mat, Material stripeMat, Material topMat = null)
         {
             Rotator pivot = GreyboxKit.MakeRotator(root, name, topCenter, speedDeg);
-            DiscParts(pivot.transform, radius, thick, mat);
+            DiscParts(pivot.transform, radius, thick, mat, topMat);
             for (int i = 0; i < 4; i++)
             {
                 Quaternion q = Quaternion.Euler(0f, i * 90f, 0f);
@@ -88,9 +104,9 @@ namespace SushiRun.Runtime
         }
 
         /// <summary>위아래로 출렁이는(가라앉았다 떠오르는) 원판. topCenter = 가운데 높이.</summary>
-        public static Transform BobDisc(Transform root, string name, Vector3 topCenter, float radius, float thick, float amplitude, float period, float phase, Material mat)
+        public static Transform BobDisc(Transform root, string name, Vector3 topCenter, float radius, float thick, float amplitude, float period, float phase, Material mat, Material topMat = null)
         {
-            Transform t = Disc(root, name, topCenter, radius, thick, mat);
+            Transform t = Disc(root, name, topCenter, radius, thick, mat, topMat);
             AddBob(t.gameObject, Vector3.up, amplitude, period, phase);
             return t;
         }
@@ -238,7 +254,7 @@ namespace SushiRun.Runtime
         }
 
         /// <summary>코스를 담는 쟁반: 바닥·네 벽 + 양옆 탁자 + (있으면) 국물. 코스는 z zFrom → zTo.</summary>
-        public static void Tray(Transform parent, float zFrom, float zTo, float halfW, float floorY, float rimY, Material wall, Material floor, Material table, Material liquid, float liquidY)
+        public static void Tray(Transform parent, float zFrom, float zTo, float halfW, float floorY, float rimY, Material wall, Material floor, Material table, Material liquid, float liquidY, Material rim = null)
         {
             var root = new GameObject("Tray").transform;
             root.SetParent(parent, false);
@@ -250,12 +266,21 @@ namespace SushiRun.Runtime
             for (int s = -1; s <= 1; s += 2)
             {
                 SinkKit.Part(root, "Wall", MeshKit.RoundedBox(new Vector3(1.2f, h, zLen), 0.5f), new Vector3(s * (halfW + 0.6f), yMid, zMid), Quaternion.identity, wall);
-                SinkKit.Part(root, "Table", MeshKit.RoundedBox(new Vector3(60f, 1.2f, zLen + 80f), 0.5f), new Vector3(s * (halfW + 31f), rimY - 0.6f, zMid), Quaternion.identity, table);
+                SinkKit.Part(root, "Table", MeshKit.RoundedBox(new Vector3(140f, 1.2f, zLen + 80f), 0.5f), new Vector3(s * (halfW + 71f), rimY - 0.6f, zMid), Quaternion.identity, table);
             }
             SinkKit.Part(root, "WallFront", MeshKit.RoundedBox(new Vector3(halfW * 2f + 2.4f, h, 1.2f), 0.5f), new Vector3(0f, yMid, zFrom), Quaternion.identity, wall);
             SinkKit.Part(root, "WallBack", MeshKit.RoundedBox(new Vector3(halfW * 2f + 2.4f, h, 1.2f), 0.5f), new Vector3(0f, yMid, zTo), Quaternion.identity, wall);
             SinkKit.Part(root, "TableFront", MeshKit.RoundedBox(new Vector3(halfW * 2f + 2.4f, 1.2f, 40f), 0.5f), new Vector3(0f, rimY - 0.6f, zFrom - 20.6f), Quaternion.identity, table);
             SinkKit.Part(root, "TableBack", MeshKit.RoundedBox(new Vector3(halfW * 2f + 2.4f, 1.2f, 40f), 0.5f), new Vector3(0f, rimY - 0.6f, zTo + 20.6f), Quaternion.identity, table);
+            if (rim != null)
+            {
+                for (int s = -1; s <= 1; s += 2)
+                {
+                    SinkKit.Part(root, "Rim", MeshKit.RoundedBox(new Vector3(1.6f, 0.3f, zLen + 1.6f), 0.14f), new Vector3(s * (halfW + 0.6f), rimY + 0.1f, zMid), Quaternion.identity, rim, false);
+                }
+                SinkKit.Part(root, "RimFront", MeshKit.RoundedBox(new Vector3(halfW * 2f + 2.8f, 0.3f, 1.6f), 0.14f), new Vector3(0f, rimY + 0.1f, zFrom), Quaternion.identity, rim, false);
+                SinkKit.Part(root, "RimBack", MeshKit.RoundedBox(new Vector3(halfW * 2f + 2.8f, 0.3f, 1.6f), 0.14f), new Vector3(0f, rimY + 0.1f, zTo), Quaternion.identity, rim, false);
+            }
             if (liquid != null)
             {
                 SinkKit.Part(root, "Liquid", MeshKit.RoundedBox(new Vector3(halfW * 2f, 0.1f, zLen - 1.2f), 0.04f), new Vector3(0f, liquidY - 0.05f, zMid), Quaternion.identity, liquid, false);
