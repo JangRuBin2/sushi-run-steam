@@ -97,6 +97,30 @@ namespace SushiRun.Editor
             EditorApplication.Exit(0);
         }
 
+        /// <summary>2차 레이스 맵 5개 (간장 늪·라멘 급류·디저트 냉장고·방방 미로·등불 다리)를 한 번에. 맵마다 4장.</summary>
+        public static void Races2()
+        {
+            string dir = Arg("-shotDir", "shots");
+            Directory.CreateDirectory(dir);
+            RaceShots(NewScene().AddComponent<SoySwampLevel>(), dir, "soy");
+            RaceShots(NewScene().AddComponent<RamenRapidsLevel>(), dir, "ramen");
+            RaceShots(NewScene().AddComponent<DessertFridgeLevel>(), dir, "dessert");
+            RaceShots(NewScene().AddComponent<BouncyCastleLevel>(), dir, "bouncy");
+            RaceShots(NewScene().AddComponent<LanternBridgeLevel>(), dir, "lantern");
+            Debug.Log("MAPSHOT_DONE");
+            EditorApplication.Exit(0);
+        }
+
+        private static void RaceShots(PrototypeLevel lvl, string dir, string prefix)
+        {
+            lvl.Build();
+            PlaceCharacters(lvl);
+            Shot(new Vector3(0f, 6f, -9f), new Vector3(0f, 0f, 22f), Path.Combine(dir, prefix + "_start.png"));
+            Shot(new Vector3(9f, 9f, 30f), new Vector3(0f, 0.5f, 50f), Path.Combine(dir, prefix + "_mid1.png"));
+            Shot(new Vector3(-9f, 9f, 64f), new Vector3(0f, 0.5f, 86f), Path.Combine(dir, prefix + "_mid2.png"));
+            Shot(new Vector3(-34f, 46f, -18f), new Vector3(0f, 0f, 60f), Path.Combine(dir, prefix + "_overview.png"));
+        }
+
         private static string Arg(string name, string fallback)
         {
             string[] args = System.Environment.GetCommandLineArgs();
