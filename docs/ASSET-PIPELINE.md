@@ -37,6 +37,17 @@ codex exec --skip-git-repo-check -s workspace-write "<프롬프트: 그림마다
    - 몸통과 토핑을 **따로** 변환해야 토핑이 몸보다 늦게 따라오는 쫀득 모션을 살릴 수 있다.
    - PBR, 텍스처 4096, GLB/FBX로 받는다.
    - Hunyuan3D는 라이선스상 한국이 제외되므로 쓰지 않는다.
+   - **무료 도구로 한다 (2026-12-07 결정)**: TRELLIS.2(MIT)를 Hugging Face 데모에서 돌린다. 공식 데모(`microsoft/TRELLIS.2`)는
+     GPU 요청 시간이 길어 무료 계정에서 오류가 나므로 커뮤니티 사본 `cpuai/TRELLIS-2`를 쓴다(무료 계정 로그인, 하루 사용량 제한).
+     이 PC 그래픽카드(GTX 1060 3GB)로는 직접 돌릴 수 없다.
+   - 받은 GLB 원본은 `C:\hobby\_assets\<캐릭터>\3d\`에 둔다.
+   - 받은 GLB는 Blender(`C:\Program Files\Blender Foundation\Blender 5.3\blender.exe`)로 창 없이 정리한다.
+     ```bash
+     blender -b --python tools/character-3d/process_glb.py -- <입력.glb> <출력 폴더> rice_body 0.78 24000 1.15
+     ```
+     인자는 이름, 키(m), 삼각형 수, 밝기 배율이다. `<이름>_mesh.fbx`·`<이름>_tex.jpg`·확인 렌더 4장이 나온다.
+     이 둘을 `Assets/SushiRun/Resources/Characters/`에 넣는다.
+   - 밥 몸통 모델(`rice_body_mesh`)이 Resources에 있으면 `SushiToyBuilder`가 도형 몸통 대신 쓴다(얼굴은 텍스처). 토핑은 아직 임시 도형이다.
 3. 받은 모델은 Claude가 Unity에 넣는다. 키 약 0.95 m, 발바닥이 원점, 앞이 +Z가 되게 맞추고, `JellyBody`·토핑 지연을 연결한다.
 
 - 모델이 오기 전 임시 캐릭터(`SushiToyBuilder`)는 토핑·김에 Codex 텍스처(`Resources/Characters/`, 512 JPG)를 입힌다. 밥 몸통은 텍스처를 입히면 지저분해 보여 단색으로 둔다.
