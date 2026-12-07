@@ -54,6 +54,7 @@ codex exec --skip-git-repo-check -s workspace-write "<프롬프트: 그림마다
 
 - 로그에 `error CS`가 있으면 컴파일 오류다. `MAPSHOT_DONE`이 찍히면 사진이 나온 것이다.
 - 맵마다 메서드가 있다: `MapShot.Sink`(설거지통), `MapShot.Space`(우주), `MapShot.Cooker`(밥솥), `MapShot.Garden`(찻잎 정원), `MapShot.FishMarket`(수산시장), `MapShot.Onsen`(온천탕). 각 3~5장(`Assets/SushiRun/Editor/MapShot.cs`). 새 맵을 만들면 메서드를 하나 더 만든다.
+- **플레이 화면(움직이는 것)**: `-executeMethod SushiRun.Editor.PlayShot.Run -shotDir <폴더> -level SinkRace -seconds 25`. 게임을 실제로 돌리며 초당 10장(`frame_0000.jpg`…)을 찍고 로그에 `PLAYSHOT_DONE`을 남긴다. 사람 입력이 없어 플레이어는 서 있고 카메라는 앞선 봇을 따라간다. 화면 글씨(OnGUI)는 안 찍힌다. `-level`은 `FeelPrototype.LevelKind` 이름이다. 프레임은 Pillow로 GIF로 묶는다(ffmpeg 없음).
 - 다른 맵 텍스처는 `Resources/<맵>/`에 넣고 `SinkKit.TexMat("Space/kaiten_belt", ...)`처럼 폴더째 부른다.
 - worktree를 처음 열 때는 에셋 가져오기에 몇 분 걸린다. 두 번째부터는 1분 안팎이다.
 - 새 `.cs` 파일의 `.meta`는 GUID 32자리를 꼭 넣는다. 비어 있으면 Unity가 그 파일을 무시해서 "class could not be found"가 난다.
