@@ -112,6 +112,31 @@ namespace SushiRun.Runtime
             var visual = new GameObject("Visual").transform;
             visual.SetParent(root, false);
 
+            // 3D 모델 몸통(Resources/Characters/rice_body_mesh)이 있으면 그걸 쓰고, 없으면 도형 조립 몸통
+            if (!BuildModelBody(visual))
+            {
+                BuildProtoBody(visual, p);
+            }
+            return BuildTopping(visual, p, out topping);
+        }
+
+        /// <summary>이미지→3D로 만든 밥 몸통 (얼굴·팔다리가 한 덩어리, 얼굴은 텍스처). 모델이 없으면 false.</summary>
+        private static bool BuildModelBody(Transform visual)
+        {
+            Mesh mesh = Resources.Load<Mesh>("Characters/rice_body_mesh");
+            if (mesh == null)
+            {
+                return false;
+            }
+            var go = new GameObject("RiceModel");
+            go.transform.SetParent(visual, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterial = TexOr("Characters/rice_body_tex", 1f, Color.white, 0.6f);
+            return true;
+        }
+
+        private static void BuildProtoBody(Transform visual, SushiPalette p)
+        {
             Material rice = ProtoMaterials.Opaque(p.Rice, 0.35f); // 밥알 텍스처는 몸통이 지저분해 보여서 안 씀 (콘셉트: 매끈한 흰 밥)
             Material riceDark = ProtoMaterials.Opaque(p.Rice * 0.9f + new Color(0f, 0f, 0f, 0.1f), 0.3f);
             Material grain = ProtoMaterials.Opaque(new Color(1f, 0.995f, 0.96f), 0.5f);
@@ -176,6 +201,10 @@ namespace SushiRun.Runtime
                     new Vector3(0.54f * side, 0.42f, 0.02f), new Vector3(0.11f, 0.1f, 0.11f), Quaternion.Euler(0f, 0f, 70f * side), rice);
             }
 
+        }
+
+        private static Transform BuildTopping(Transform visual, SushiPalette p, out Transform topping)
+        {
             // 토핑 (피벗 = 밥 위, JellyBody가 출렁)
             topping = new GameObject("Topping").transform;
             topping.SetParent(visual, false);
