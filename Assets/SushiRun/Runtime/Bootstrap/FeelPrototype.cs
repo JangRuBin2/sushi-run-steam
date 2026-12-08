@@ -27,6 +27,7 @@ namespace SushiRun.Runtime
             DessertFridge,
             BouncyCastle,
             LanternBridge,
+            SurfRace,
         }
 
         public LevelKind StartLevel = LevelKind.RotatingBelt;
@@ -242,6 +243,10 @@ namespace SushiRun.Runtime
             {
                 _level = levelGo.AddComponent<LanternBridgeLevel>();
             }
+            else if (kind == LevelKind.SurfRace)
+            {
+                _level = levelGo.AddComponent<SurfRaceLevel>();
+            }
             else
             {
                 _level = levelGo.AddComponent<SkewerShowdownLevel>();
@@ -384,6 +389,10 @@ namespace SushiRun.Runtime
                 else if (kb.f5Key.wasPressedThisFrame)
                 {
                     Build(LevelKind.LanternBridge);
+                }
+                else if (kb.f6Key.wasPressedThisFrame)
+                {
+                    Build(LevelKind.SurfRace);
                 }
                 else if (kb.mKey.wasPressedThisFrame)
                 {
@@ -535,7 +544,7 @@ namespace SushiRun.Runtime
                 GUILayout.Label(
                     "이동 WASD/방향키 · 시점 마우스 (화면 클릭 = 잠금, Esc = 풀기)\n" +
                     "점프 Space · 다이브 Shift/E · 공격 F\n" +
-                    "R 체크포인트로 · 1 회전 벨트 · 2 꼬치 쇼다운 · 3 설거지통 · 4 우주 · 5 밥솥 · 6 찻잎 정원 · 7 수산시장 · 8 온천탕 · F1 간장 늪 · F2 라멘 급류 · F3 디저트 냉장고 · F4 방방 미로 · F5 등불 다리 · M 한 판(라운드 3개) · Tab 튜닝 · H 도움말 끄기 · F12 스크린샷\n" +
+                    "R 체크포인트로 · 1 회전 벨트 · 2 꼬치 쇼다운 · 3 설거지통 · 4 우주 · 5 밥솥 · 6 찻잎 정원 · 7 수산시장 · 8 온천탕 · F1 간장 늪 · F2 라멘 급류 · F3 디저트 냉장고 · F4 방방 미로 · F5 등불 다리 · F6 파도타기 · M 한 판(라운드 3개) · Tab 튜닝 · H 도움말 끄기 · F12 스크린샷\n" +
                     "패드: 왼스틱 이동 · A 점프 · X 다이브 · LT/Y 공격 · 오른스틱 시점 · Select 튜닝 · Start 체크포인트",
                     _small);
             }
