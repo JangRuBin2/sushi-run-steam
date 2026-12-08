@@ -47,7 +47,9 @@ codex exec --skip-git-repo-check -s workspace-write "<프롬프트: 그림마다
      ```
      인자는 이름, 키(m), 삼각형 수, 밝기 배율이다. `<이름>_mesh.fbx`·`<이름>_tex.jpg`·확인 렌더 4장이 나온다.
      이 둘을 `Assets/SushiRun/Resources/Characters/`에 넣는다.
-   - 밥 몸통 모델(`rice_body_mesh`)이 Resources에 있으면 `SushiToyBuilder`가 도형 몸통 대신 쓴다(얼굴은 텍스처). 토핑은 아직 임시 도형이다.
+   - 밥 몸통 모델(`rice_body_mesh`)이 Resources에 있으면 `SushiToyBuilder`가 도형 몸통 대신 쓴다(얼굴은 텍스처).
+   - 토핑 모델: 팔레트의 `ToppingModel`(예: 고등어 `mackerel_topping`)이 있으면 `<이름>_mesh.fbx`·`<이름>_tex.jpg`를 도형 토핑 대신 쓴다.
+     정리 인자는 키 0.40 m·삼각형 16000·밝기 1.1. 게임에서는 좌우로 눕히고(머리 = 캐릭터 오른쪽) 1.3배로 키운다(2026-12-08 고등어). 나머지 토핑은 아직 임시 도형이다.
 3. 받은 모델은 Claude가 Unity에 넣는다. 키 약 0.95 m, 발바닥이 원점, 앞이 +Z가 되게 맞추고, `JellyBody`·토핑 지연을 연결한다.
 
 - 모델이 오기 전 임시 캐릭터(`SushiToyBuilder`)는 토핑·김에 Codex 텍스처(`Resources/Characters/`, 512 JPG)를 입힌다. 밥 몸통은 텍스처를 입히면 지저분해 보여 단색으로 둔다.
