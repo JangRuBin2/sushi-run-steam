@@ -20,7 +20,8 @@ namespace SushiRun.Runtime
         }
 
         private static readonly FeelPrototype.LevelKind[] Races = { FeelPrototype.LevelKind.RotatingBelt, FeelPrototype.LevelKind.SinkRace, FeelPrototype.LevelKind.SpaceRace,
-            FeelPrototype.LevelKind.SoySwamp, FeelPrototype.LevelKind.RamenRapids, FeelPrototype.LevelKind.DessertFridge, FeelPrototype.LevelKind.BouncyCastle, FeelPrototype.LevelKind.LanternBridge };
+            FeelPrototype.LevelKind.SoySwamp, FeelPrototype.LevelKind.RamenRapids, FeelPrototype.LevelKind.DessertFridge, FeelPrototype.LevelKind.BouncyCastle, FeelPrototype.LevelKind.LanternBridge,
+            FeelPrototype.LevelKind.SurfRace };
         private static readonly FeelPrototype.LevelKind[] Survivals = { FeelPrototype.LevelKind.RiceCooker, FeelPrototype.LevelKind.FishMarket };
         private static readonly FeelPrototype.LevelKind[] Finals = { FeelPrototype.LevelKind.SkewerShowdown, FeelPrototype.LevelKind.TeaGarden, FeelPrototype.LevelKind.Onsen };
 

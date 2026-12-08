@@ -111,6 +111,24 @@ namespace SushiRun.Editor
             EditorApplication.Exit(0);
         }
 
+        /// <summary>파도타기 맵: 출발·파도·범고래 만·청새치 해협·고래 소용돌이·전체.</summary>
+        public static void Surf()
+        {
+            string dir = Arg("-shotDir", "shots");
+            Directory.CreateDirectory(dir);
+            PrototypeLevel lvl = NewScene().AddComponent<SurfRaceLevel>();
+            lvl.Build();
+            PlaceCharacters(lvl);
+            Shot(new Vector3(0f, 6f, -9f), new Vector3(0f, 0f, 22f), Path.Combine(dir, "surf_start.png"));
+            Shot(new Vector3(9f, 7f, 20f), new Vector3(0f, 0f, 40f), Path.Combine(dir, "surf_waves.png"));
+            Shot(new Vector3(-10f, 9f, 50f), new Vector3(0f, 0f, 70f), Path.Combine(dir, "surf_orca.png"));
+            Shot(new Vector3(10f, 8f, 90f), new Vector3(0f, 0.5f, 105f), Path.Combine(dir, "surf_marlin.png"));
+            Shot(new Vector3(0f, 14f, 112f), new Vector3(0f, 0f, 136f), Path.Combine(dir, "surf_whale.png"));
+            Shot(new Vector3(-40f, 50f, -20f), new Vector3(0f, 0f, 75f), Path.Combine(dir, "surf_overview.png"));
+            Debug.Log("MAPSHOT_DONE");
+            EditorApplication.Exit(0);
+        }
+
         private static void RaceShots(PrototypeLevel lvl, string dir, string prefix)
         {
             lvl.Build();
