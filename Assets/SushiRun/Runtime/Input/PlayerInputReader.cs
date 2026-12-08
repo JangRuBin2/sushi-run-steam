@@ -1,6 +1,6 @@
 // 사람 입력 — Input System 장치를 직접 읽어요 (액션 에셋 없이, 시제품용).
-// 키보드: WASD/방향키 이동, Space 점프, 왼쪽 Shift·E 다이브, F 공격, 마우스 시점(커서 잠금일 때만)
-// 패드: 왼쪽 스틱 이동, South(A) 점프, West(X) 다이브, LT·North(Y) 공격, 오른쪽 스틱 시점
+// 키보드: WASD/방향키 이동, Space 점프, 왼쪽 Shift·E 다이브, F 공격, Q 스킬, 마우스 시점(커서 잠금일 때만)
+// 패드: 왼쪽 스틱 이동, South(A) 점프, West(X) 다이브, LT·North(Y) 공격, RB 스킬, 오른쪽 스틱 시점
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -26,6 +26,7 @@ namespace SushiRun.Runtime
         private bool _jump;
         private bool _dive;
         private bool _attack;
+        private bool _skill;
 
         public Vector2 MoveWorld => _moveWorld;
 
@@ -58,11 +59,19 @@ namespace SushiRun.Runtime
             return v;
         }
 
+        public bool ConsumeSkill()
+        {
+            bool v = _skill;
+            _skill = false;
+            return v;
+        }
+
         public void ClearPresses()
         {
             _jump = false;
             _dive = false;
             _attack = false;
+            _skill = false;
         }
 
         private void Update()
@@ -108,6 +117,10 @@ namespace SushiRun.Runtime
                 {
                     _attack = true;
                 }
+                if (kb.qKey.wasPressedThisFrame)
+                {
+                    _skill = true;
+                }
             }
 
             if (pad != null)
@@ -128,6 +141,10 @@ namespace SushiRun.Runtime
                 if (pad.leftTrigger.wasPressedThisFrame || pad.buttonNorth.wasPressedThisFrame)
                 {
                     _attack = true;
+                }
+                if (pad.rightShoulder.wasPressedThisFrame)
+                {
+                    _skill = true;
                 }
                 Vector2 look = pad.rightStick.ReadValue();
                 if (look.magnitude > StickDeadZone)

@@ -56,6 +56,8 @@ namespace SushiRun.Runtime
 
         private SushiCharacter _ch;
         private AttackAbility _attack;
+        private SkillAbility _skill;
+        private bool _skillPress;
         private Vector2 _move;
         private bool _jump;
         private bool _dive;
@@ -105,17 +107,26 @@ namespace SushiRun.Runtime
             return v;
         }
 
+        public bool ConsumeSkill()
+        {
+            bool v = _skillPress;
+            _skillPress = false;
+            return v;
+        }
+
         public void ClearPresses()
         {
             _jump = false;
             _dive = false;
             _attackPress = false;
+            _skillPress = false;
         }
 
         private void Awake()
         {
             _ch = GetComponent<SushiCharacter>();
             _attack = GetComponent<AttackAbility>();
+            _skill = GetComponent<SkillAbility>();
             _speed = Random.Range(0.8f, 1f);
             if (_ch != null)
             {
@@ -341,6 +352,13 @@ namespace SushiRun.Runtime
                 && Random.value < AttackChancePerSecond * Time.deltaTime)
             {
                 _attackPress = true;
+            }
+
+            // 스킬 모드: 맞을 상대가 앞에 있으면 가끔 스킬 (공격과 같은 확률)
+            if (_skill != null && _skill.CanUseNow && !Level.BotAttacksPaused && _skill.WouldHitSomeone()
+                && Random.value < AttackChancePerSecond * Time.deltaTime)
+            {
+                _skillPress = true;
             }
 
             // 끼어서 못 움직이면 점프 + 길에서 조금 비켜 보기
