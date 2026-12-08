@@ -3,6 +3,7 @@
 //   결승: 마지막 한 명이 우승. 플레이어가 떨어지면 등수를 보여 주고 판 끝 (M으로 새 판).
 // 라운드마다 맵은 종류 안에서 무작위 (레이스 3종 · 생존 2종 · 결승 3종). 숫자 키로 맵을 바꾸면 한 판은 멈춰요.
 using System.Collections.Generic;
+using SushiRun.Core.Combat;
 using SushiRun.Core.Rules;
 using UnityEngine;
 
@@ -102,6 +103,10 @@ namespace SushiRun.Runtime
             string what = _isFinal ? "결승 — 마지막 1명이 우승"
                 : _isRace ? string.Format("레이스 — 먼저 완주한 {0}명 통과", _qualify)
                 : string.Format("생존 — 끝까지 버티면 통과 (최대 {0}명)", _qualify);
+            if (Game.PlayerSkill != SkillKind.None)
+            {
+                what += string.Format("\n내 스킬: {0} (Q)", SkillAbility.NameOf(Game.PlayerSkill));
+            }
             Banner(string.Format("라운드 {0}/{1}\n{2}", _round, _roundCount, what), 3.5f);
         }
 
