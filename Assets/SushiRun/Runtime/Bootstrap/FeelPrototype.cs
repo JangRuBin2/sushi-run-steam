@@ -28,6 +28,7 @@ namespace SushiRun.Runtime
             BouncyCastle,
             LanternBridge,
             SurfRace,
+            ShariFight,
         }
 
         public LevelKind StartLevel = LevelKind.RotatingBelt;
@@ -255,6 +256,10 @@ namespace SushiRun.Runtime
             {
                 _level = levelGo.AddComponent<SurfRaceLevel>();
             }
+            else if (kind == LevelKind.ShariFight)
+            {
+                _level = levelGo.AddComponent<ShariFightLevel>();
+            }
             else
             {
                 _level = levelGo.AddComponent<SkewerShowdownLevel>();
@@ -433,6 +438,10 @@ namespace SushiRun.Runtime
                 {
                     Build(LevelKind.SurfRace);
                 }
+                else if (kb.f7Key.wasPressedThisFrame)
+                {
+                    Build(LevelKind.ShariFight);
+                }
                 else if (kb.mKey.wasPressedThisFrame)
                 {
                     // 한 판 흐름: 레이스 → 생존 → 결승 (봇과 함께, 통과 인원은 RoundRules)
@@ -605,7 +614,7 @@ namespace SushiRun.Runtime
                 GUILayout.Label(
                     "이동 WASD/방향키 · 시점 마우스 (화면 클릭 = 잠금, Esc = 풀기)\n" +
                     "점프 Space · 다이브 Shift/E · 공격 F · 스킬 Q (스킬 모드)\n" +
-                    "R 체크포인트로 · 1 회전 벨트 · 2 꼬치 쇼다운 · 3 설거지통 · 4 우주 · 5 밥솥 · 6 찻잎 정원 · 7 수산시장 · 8 온천탕 · F1 간장 늪 · F2 라멘 급류 · F3 디저트 냉장고 · F4 방방 미로 · F5 등불 다리 · F6 파도타기 · M 한 판(라운드 3개) · K 방 모드(일반/스킬) · Tab 튜닝 · H 도움말 끄기 · F12 스크린샷\n" +
+                    "R 체크포인트로 · 1 회전 벨트 · 2 꼬치 쇼다운 · 3 설거지통 · 4 우주 · 5 밥솥 · 6 찻잎 정원 · 7 수산시장 · 8 온천탕 · F1 간장 늪 · F2 라멘 급류 · F3 디저트 냉장고 · F4 방방 미로 · F5 등불 다리 · F6 파도타기 · F7 샤리싸움 · M 한 판(라운드 3개) · K 방 모드(일반/스킬) · Tab 튜닝 · H 도움말 끄기 · F12 스크린샷\n" +
                     "패드: 왼스틱 이동 · A 점프 · X 다이브 · LT/Y 공격 · RB 스킬 · 오른스틱 시점 · Select 튜닝 · Start 체크포인트",
                     _small);
             }

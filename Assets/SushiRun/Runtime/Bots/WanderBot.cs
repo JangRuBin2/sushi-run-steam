@@ -253,8 +253,16 @@ namespace SushiRun.Runtime
                 target = _wanderTarget;
             }
 
+            // 샤리싸움: 상대를 골라 거리를 두고 밥풀을 던져요 (방해꾼 추격 대신)
+            float fightSpeed = 1f;
+            var shari = Level as ShariFightLevel;
+            if (shari != null)
+            {
+                target = ShariTarget(now, pos, shari, out fightSpeed);
+            }
+
             bool chasing = false;
-            if (Troublemaker)
+            if (Troublemaker && shari == null)
             {
                 Vector3 victim;
                 if (ChaseTarget(now, pos, out victim))
@@ -348,7 +356,7 @@ namespace SushiRun.Runtime
             }
 
             // 가끔 공격 (반지름 안에 누가 있으면)
-            if (_attack != null && _attack.CanAttackNow && !Level.BotAttacksPaused && SomeoneNear(pos, _attack.Config.Radius * 0.9f)
+            if (shari == null && _attack != null && _attack.CanAttackNow && !Level.BotAttacksPaused && SomeoneNear(pos, _attack.Config.Radius * 0.9f)
                 && Random.value < AttackChancePerSecond * Time.deltaTime)
             {
                 _attackPress = true;
@@ -373,7 +381,7 @@ namespace SushiRun.Runtime
                 _stuckCheckAt = now + 1.5f;
             }
 
-            _move = SteerOnPlatform(dir * (_runUpSince >= 0f ? 1f : _speed)); // 도움닫기는 힘껏
+            _move = SteerOnPlatform(dir * (_runUpSince >= 0f ? 1f : _speed * fightSpeed)); // 도움닫기는 힘껏
         }
 
         /// <summary>도는 접시·벨트 위에서는 실려 가는 만큼 반대로 버텨요 (사람이 하듯, 실력이 낮으면 덜).</summary>
@@ -921,6 +929,91 @@ namespace SushiRun.Runtime
             _chaseUntil = now + ChaseSeconds;
             victim = best.transform.position;
             return true;
+        }
+
+        private SushiCharacter _foe;
+        private float _foeUntil;
+        private float _strafeSign = 1f;
+        private float _strafeUntil;
+
+        /// <summary>샤리싸움 이동 목표: 상대와 알맞은 거리(보통 7 m, 상대가 왕이면 9 m, 내가 왕이면 4.5 m)를 두고
+        /// 상대 쪽을 보며 옆걸음. 상대를 거의 바라보면 던져요 (실력이 높을수록 자주·정확히).</summary>
+        private Vector3 ShariTarget(float now, Vector3 pos, ShariFightLevel lv, out float speed)
+        {
+            speed = 1f;
+            if (_foe == null || _foe.IsDespawned || now >= _foeUntil)
+            {
+                _foe = PickFoe(pos, lv);
+                _foeUntil = now + Random.Range(2.5f, 4.5f);
+            }
+            if (_foe == null)
+            {
+                return _wanderTarget;
+            }
+            if (now >= _strafeUntil)
+            {
+                _strafeSign = Random.value < 0.5f ? -1f : 1f;
+                _strafeUntil = now + Random.Range(0.8f, 2f);
+            }
+            Vector3 to = _foe.transform.position - pos;
+            to.y = 0f;
+            float dist = to.magnitude;
+            Vector3 dirTo = dist > 1e-3f ? to / dist : transform.forward;
+            float want = lv.IsKing(_ch) ? 4.5f : lv.IsKing(_foe) ? 9f : 7f;
+            Vector3 side = new Vector3(dirTo.z, 0f, -dirTo.x) * _strafeSign;
+            Vector3 target;
+            if (dist > want + 1.5f)
+            {
+                target = _foe.transform.position;
+            }
+            else if (dist < want - 2f)
+            {
+                target = pos - dirTo * 3f + side * 1.5f; // 너무 가까우면 물러나요
+            }
+            else
+            {
+                target = pos + dirTo * 1.5f + side * 0.5f; // 바라보며 살살 옆걸음
+                speed = 0.45f;
+            }
+            // 무대 가장자리 쪽이면 가운데로 끌어와요
+            Vector3 fromC = pos - Level.WanderCenter;
+            fromC.y = 0f;
+            if (fromC.magnitude > 5.5f)
+            {
+                target = Vector3.Lerp(target, Level.WanderCenter, 0.5f);
+            }
+            Vector3 fwd = transform.forward;
+            fwd.y = 0f;
+            if (!lv.ThrowsPaused && _ch.IsGrounded && dist < lv.Config.AimAssistRange - 2f
+                && Vector3.Angle(fwd, dirTo) < lv.Config.AimAssistDeg * Mathf.Lerp(1.6f, 0.9f, Skill)
+                && Random.value < (1.5f + Skill * 3f) * Time.deltaTime)
+            {
+                _attackPress = true;
+            }
+            return target;
+        }
+
+        /// <summary>가까운 상대 (왕 오니기리는 크고 잘 맞으니 더 노리고, 사람 플레이어도 조금 더).</summary>
+        private SushiCharacter PickFoe(Vector3 pos, ShariFightLevel lv)
+        {
+            SushiCharacter best = null;
+            float bestScore = float.MaxValue;
+            List<SushiCharacter> list = lv.InCharacters();
+            for (int i = 0; i < list.Count; i++)
+            {
+                SushiCharacter o = list[i];
+                if (o == null || o == _ch || o.IsDespawned)
+                {
+                    continue;
+                }
+                float score = (o.transform.position - pos).magnitude - (lv.IsKing(o) ? 4f : 0f) - (Level.Player == o ? 1.5f : 0f) + Random.value * 2f;
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    best = o;
+                }
+            }
+            return best;
         }
 
         private bool SomeoneNear(Vector3 pos, float radius)

@@ -199,6 +199,26 @@ namespace SushiRun.Runtime
             r.RespawnAt = Time.time + Mathf.Max(0f, delay);
         }
 
+        /// <summary>떨어진 것과 같이 처리해요 (체력 0 등 맵 규칙으로 쓰러짐): 한 판 흐름이면 탈락, 아니면 RespawnDelay 뒤 부활.</summary>
+        protected void Eliminate(Runner r)
+        {
+            if (r == null || r.Out || r.RespawnAt >= 0f || r.Ch.IsDespawned)
+            {
+                return;
+            }
+            r.Ch.Despawn();
+            r.Fell = true;
+            if (MatchMode && FallEliminates)
+            {
+                r.Out = true;
+                OnFell(r);
+                MatchEliminated?.Invoke(r.Ch);
+                return;
+            }
+            r.RespawnAt = Time.time + RespawnDelay;
+            OnFell(r);
+        }
+
         /// <summary>마지막 체크포인트로 바로 (R 키).</summary>
         public void ForceRespawn(SushiCharacter ch)
         {
