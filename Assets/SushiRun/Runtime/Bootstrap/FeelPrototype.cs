@@ -22,6 +22,11 @@ namespace SushiRun.Runtime
             TeaGarden,
             FishMarket,
             Onsen,
+            SoySwamp,
+            RamenRapids,
+            DessertFridge,
+            BouncyCastle,
+            LanternBridge,
         }
 
         public LevelKind StartLevel = LevelKind.RotatingBelt;
@@ -217,6 +222,26 @@ namespace SushiRun.Runtime
             {
                 _level = levelGo.AddComponent<OnsenLevel>();
             }
+            else if (kind == LevelKind.SoySwamp)
+            {
+                _level = levelGo.AddComponent<SoySwampLevel>();
+            }
+            else if (kind == LevelKind.RamenRapids)
+            {
+                _level = levelGo.AddComponent<RamenRapidsLevel>();
+            }
+            else if (kind == LevelKind.DessertFridge)
+            {
+                _level = levelGo.AddComponent<DessertFridgeLevel>();
+            }
+            else if (kind == LevelKind.BouncyCastle)
+            {
+                _level = levelGo.AddComponent<BouncyCastleLevel>();
+            }
+            else if (kind == LevelKind.LanternBridge)
+            {
+                _level = levelGo.AddComponent<LanternBridgeLevel>();
+            }
             else
             {
                 _level = levelGo.AddComponent<SkewerShowdownLevel>();
@@ -339,6 +364,26 @@ namespace SushiRun.Runtime
                 else if (kb.digit8Key.wasPressedThisFrame)
                 {
                     Build(LevelKind.Onsen);
+                }
+                else if (kb.f1Key.wasPressedThisFrame)
+                {
+                    Build(LevelKind.SoySwamp);
+                }
+                else if (kb.f2Key.wasPressedThisFrame)
+                {
+                    Build(LevelKind.RamenRapids);
+                }
+                else if (kb.f3Key.wasPressedThisFrame)
+                {
+                    Build(LevelKind.DessertFridge);
+                }
+                else if (kb.f4Key.wasPressedThisFrame)
+                {
+                    Build(LevelKind.BouncyCastle);
+                }
+                else if (kb.f5Key.wasPressedThisFrame)
+                {
+                    Build(LevelKind.LanternBridge);
                 }
                 else if (kb.mKey.wasPressedThisFrame)
                 {
@@ -490,7 +535,7 @@ namespace SushiRun.Runtime
                 GUILayout.Label(
                     "이동 WASD/방향키 · 시점 마우스 (화면 클릭 = 잠금, Esc = 풀기)\n" +
                     "점프 Space · 다이브 Shift/E · 공격 F\n" +
-                    "R 체크포인트로 · 1 회전 벨트 · 2 꼬치 쇼다운 · 3 설거지통 · 4 우주 · 5 밥솥 · 6 찻잎 정원 · 7 수산시장 · 8 온천탕 · M 한 판(라운드 3개) · Tab 튜닝 · H 도움말 끄기 · F12 스크린샷\n" +
+                    "R 체크포인트로 · 1 회전 벨트 · 2 꼬치 쇼다운 · 3 설거지통 · 4 우주 · 5 밥솥 · 6 찻잎 정원 · 7 수산시장 · 8 온천탕 · F1 간장 늪 · F2 라멘 급류 · F3 디저트 냉장고 · F4 방방 미로 · F5 등불 다리 · M 한 판(라운드 3개) · Tab 튜닝 · H 도움말 끄기 · F12 스크린샷\n" +
                     "패드: 왼스틱 이동 · A 점프 · X 다이브 · LT/Y 공격 · 오른스틱 시점 · Select 튜닝 · Start 체크포인트",
                     _small);
             }
