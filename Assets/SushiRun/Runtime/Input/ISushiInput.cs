@@ -15,6 +15,9 @@ namespace SushiRun.Runtime
 
         bool ConsumeAttack();
 
+        /// <summary>스킬 모드의 스킬 (미사일·간장 브레스).</summary>
+        bool ConsumeSkill();
+
         /// <summary>쌓인 눌림을 모두 버려요 (부활할 때).</summary>
         void ClearPresses();
     }

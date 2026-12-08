@@ -18,6 +18,7 @@ namespace SushiRun.Runtime
         public Color Nori;
         public Color Blush;
         public string ToppingTexture; // Resources/Characters/ 안 이름 (Codex 텍스처). 없으면 Topping 색만
+        public string ToppingModel; // Resources/Characters/<이름>_mesh·<이름>_tex (이미지→3D 토핑). 있으면 도형 토핑 대신 써요
 
 
         public static SushiPalette Tamago => new SushiPalette
@@ -60,6 +61,7 @@ namespace SushiRun.Runtime
         {
             Name = "고등어",
             ToppingTexture = "mackerel_skin",
+            ToppingModel = "mackerel_topping",
             Rice = new Color(0.97f, 0.96f, 0.92f),
             Topping = new Color(0.66f, 0.74f, 0.82f),
             ToppingSmoothness = 0.85f,
@@ -105,6 +107,8 @@ namespace SushiRun.Runtime
         private const float RiceHalfX = 0.50f;
         private const float RiceCapX = 0.25f;
         private const float ToppingPivotY = 0.74f;
+        private const float ToppingModelSink = -0.10f; // 3D 토핑 모델 바닥을 피벗보다 얼마나 내릴지 (밥 윗면에 붙게)
+        private const float ToppingModelScale = 1.3f; // 모델 길이 약 1.0 m → 1.3 m (콘셉트: 몸 폭보다 길게)
 
         /// <summary>root 아래에 "Visual"을 만들어요. topping = 출렁일 토핑 피벗.</summary>
         public static Transform Build(Transform root, SushiPalette p, out Transform topping)
@@ -209,6 +213,10 @@ namespace SushiRun.Runtime
             topping = new GameObject("Topping").transform;
             topping.SetParent(visual, false);
             topping.localPosition = new Vector3(0f, ToppingPivotY, 0f);
+            if (BuildModelTopping(topping, p))
+            {
+                return visual;
+            }
             string toppingTex = string.IsNullOrEmpty(p.ToppingTexture) ? null : "Characters/" + p.ToppingTexture;
             bool textured = toppingTex != null && Resources.Load<Texture2D>(toppingTex) != null;
             Material top = TexOr(toppingTex, 1.5f, p.Topping, p.ToppingSmoothness);
@@ -231,6 +239,28 @@ namespace SushiRun.Runtime
                     new Vector3(0f, 0.08f, 0f), new Vector3(0.34f, 0.11f, 0.96f), Quaternion.Euler(0f, 0f, 90f), nori);
             }
             return visual;
+        }
+
+        /// <summary>이미지→3D로 만든 토핑 (김 띠까지 한 덩어리). 발바닥 원점 모델이라 밥 위에 살짝 묻히게 내려요. 모델이 없으면 false.</summary>
+        private static bool BuildModelTopping(Transform topping, SushiPalette p)
+        {
+            if (string.IsNullOrEmpty(p.ToppingModel))
+            {
+                return false;
+            }
+            Mesh mesh = Resources.Load<Mesh>("Characters/" + p.ToppingModel + "_mesh");
+            if (mesh == null)
+            {
+                return false;
+            }
+            var go = new GameObject("ToppingModel");
+            go.transform.SetParent(topping, false);
+            go.transform.localPosition = new Vector3(0f, ToppingModelSink, 0f);
+            go.transform.localRotation = Quaternion.Euler(0f, 90f, 0f); // 모델 머리(+Z)를 캐릭터 오른쪽(+X)으로 — 콘셉트처럼 좌우로 눕혀요
+            go.transform.localScale = Vector3.one * ToppingModelScale;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterial = TexOr("Characters/" + p.ToppingModel + "_tex", 1f, p.Topping, p.ToppingSmoothness);
+            return true;
         }
 
         /// <summary>Codex 텍스처 재질 (Resources에 있으면), 없으면 단색. tiling = UV 1당 반복 수.</summary>

@@ -27,6 +27,7 @@ namespace SushiRun.Runtime
             DessertFridge,
             BouncyCastle,
             LanternBridge,
+            SurfRace,
             ShariFight,
         }
 
@@ -45,6 +46,11 @@ namespace SushiRun.Runtime
 
         public bool ShowHelp = true;
 
+        [Tooltip("방 설정: 일반(공격만) / 스킬(라운드마다 모두에게 스킬 하나를 무작위로). 실행 중에는 K로 바꿔요 (한 판 도중엔 못 바꿈)")]
+        public MatchMode RoomMode = MatchMode.Normal;
+
+        public SkillConfig Skill = new SkillConfig();
+
         // 프로필이 없을 때 쓰는 값
         private MoveTuning _localMove;
         private JellyTuning _localJelly;
@@ -55,6 +61,7 @@ namespace SushiRun.Runtime
         private PrototypeLevel _level;
         private SushiCharacter _player;
         private AttackAbility _playerAttack;
+        private SkillAbility _playerSkill;
         private PlayerInputReader _input;
         private FollowCamera _cam;
         private Light _sun;
@@ -63,6 +70,7 @@ namespace SushiRun.Runtime
 
         public PrototypeLevel CurrentLevel => _level;
         public SushiCharacter PlayerCharacter => _player;
+        public SkillKind PlayerSkill => _playerSkill != null ? _playerSkill.Kind : SkillKind.None;
         public int BotSlots => Mathf.Clamp(BotCount, 0, 6);
 
         /// <summary>한 판 흐름(MatchDirector)이 라운드 맵을 만들 때: 남은 봇만, 떨어지면 탈락·완주하면 빠지는 모드로.</summary>
@@ -177,6 +185,7 @@ namespace SushiRun.Runtime
             _level = null;
             _player = null;
             _playerAttack = null;
+            _playerSkill = null;
             _input = null;
             _bots.Clear();
             _botIndex.Clear();
@@ -243,6 +252,10 @@ namespace SushiRun.Runtime
             {
                 _level = levelGo.AddComponent<LanternBridgeLevel>();
             }
+            else if (kind == LevelKind.SurfRace)
+            {
+                _level = levelGo.AddComponent<SurfRaceLevel>();
+            }
             else if (kind == LevelKind.ShariFight)
             {
                 _level = levelGo.AddComponent<ShariFightLevel>();
@@ -257,6 +270,7 @@ namespace SushiRun.Runtime
             // 플레이어 (계란초밥) — 튜닝 객체를 그대로 써서 슬라이더가 바로 반영
             _player = CreateCharacter("Player", SushiPalette.Tamago, Move, Jelly);
             _playerAttack = _player.GetComponent<AttackAbility>();
+            _playerSkill = _player.GetComponent<SkillAbility>();
             _input = _player.gameObject.AddComponent<PlayerInputReader>();
             _input.View = _cam;
             _player.Input = _input;
@@ -290,10 +304,37 @@ namespace SushiRun.Runtime
                 _botIndex.Add(i);
             }
 
+            AssignSkills();
+
             if (_cam != null)
             {
                 _cam.LookInput = _input;
                 _cam.SetTarget(_player);
+            }
+        }
+
+        /// <summary>맵을 만들 때마다(= 라운드 시작마다) 방 설정대로 스킬을 나눠요. 캐릭터·스킨과 상관없이 무작위.</summary>
+        private void AssignSkills()
+        {
+            var ids = new List<int>();
+            var abilities = new List<SkillAbility>();
+            if (_player != null)
+            {
+                ids.Add(_player.Id);
+                abilities.Add(_player.GetComponent<SkillAbility>());
+            }
+            foreach (SushiCharacter bot in _bots)
+            {
+                ids.Add(bot.Id);
+                abilities.Add(bot.GetComponent<SkillAbility>());
+            }
+            Dictionary<int, SkillKind> given = SkillLogic.Assign(ids, RoomMode, Random.Range(int.MinValue, int.MaxValue));
+            for (int i = 0; i < ids.Count; i++)
+            {
+                if (abilities[i] != null)
+                {
+                    abilities[i].SetKind(given[ids[i]]);
+                }
             }
         }
 
@@ -312,6 +353,9 @@ namespace SushiRun.Runtime
 
             var attack = go.AddComponent<AttackAbility>();
             attack.Config = Attack;
+
+            var skill = go.AddComponent<SkillAbility>();
+            skill.Config = Skill;
 
             var body = go.AddComponent<JellyBody>(); // AttackAbility 다음에 (Bind가 공격 이벤트도 구독)
             body.Tuning = jelly;
@@ -390,6 +434,10 @@ namespace SushiRun.Runtime
                 {
                     Build(LevelKind.LanternBridge);
                 }
+                else if (kb.f6Key.wasPressedThisFrame)
+                {
+                    Build(LevelKind.SurfRace);
+                }
                 else if (kb.f7Key.wasPressedThisFrame)
                 {
                     Build(LevelKind.ShariFight);
@@ -412,6 +460,10 @@ namespace SushiRun.Runtime
                 if (kb.tabKey.wasPressedThisFrame)
                 {
                     ToggleTuning();
+                }
+                if (kb.kKey.wasPressedThisFrame)
+                {
+                    ToggleRoomMode();
                 }
                 if (kb.hKey.wasPressedThisFrame)
                 {
@@ -452,6 +504,17 @@ namespace SushiRun.Runtime
                 // 튜닝 패널이 열려 있으면 캐릭터 조작을 막아요 (맵을 다시 만들어도 매 프레임 맞춤)
                 _input.InputEnabled = !_showTuning;
             }
+        }
+
+        private void ToggleRoomMode()
+        {
+            MatchDirector director = GetComponent<MatchDirector>();
+            if (director != null && director.Active)
+            {
+                return; // 방 설정은 한 판 도중에 못 바꿔요
+            }
+            RoomMode = RoomMode == MatchMode.Skill ? MatchMode.Normal : MatchMode.Skill;
+            AssignSkills(); // 지금 맵에서 바로 써 볼 수 있게
         }
 
         private void ToggleTuning()
@@ -538,14 +601,21 @@ namespace SushiRun.Runtime
                     float cd = _playerAttack.CooldownRemaining;
                     GUILayout.Label(cd > 0f ? string.Format("공격 대기 {0:0.0}초", cd) : "공격 준비! (F)", _small);
                 }
+                GUILayout.Label(RoomMode == MatchMode.Skill ? "방 모드: 스킬 (K로 변경)" : "방 모드: 일반 (K로 변경)", _small);
+                if (_playerSkill != null && _playerSkill.HasSkill)
+                {
+                    float scd = _playerSkill.CooldownRemaining;
+                    string sname = SkillAbility.NameOf(_playerSkill.Kind);
+                    GUILayout.Label(scd > 0f ? string.Format("스킬 {0} 대기 {1:0.0}초", sname, scd) : string.Format("스킬 {0} 준비! (Q)", sname), _small);
+                }
             }
             if (ShowHelp)
             {
                 GUILayout.Label(
                     "이동 WASD/방향키 · 시점 마우스 (화면 클릭 = 잠금, Esc = 풀기)\n" +
-                    "점프 Space · 다이브 Shift/E · 공격 F\n" +
-                    "R 체크포인트로 · 1 회전 벨트 · 2 꼬치 쇼다운 · 3 설거지통 · 4 우주 · 5 밥솥 · 6 찻잎 정원 · 7 수산시장 · 8 온천탕 · F1 간장 늪 · F2 라멘 급류 · F3 디저트 냉장고 · F4 방방 미로 · F5 등불 다리 · F7 샤리싸움 · M 한 판(라운드 3개) · Tab 튜닝 · H 도움말 끄기 · F12 스크린샷\n" +
-                    "패드: 왼스틱 이동 · A 점프 · X 다이브 · LT/Y 공격 · 오른스틱 시점 · Select 튜닝 · Start 체크포인트",
+                    "점프 Space · 다이브 Shift/E · 공격 F · 스킬 Q (스킬 모드)\n" +
+                    "R 체크포인트로 · 1 회전 벨트 · 2 꼬치 쇼다운 · 3 설거지통 · 4 우주 · 5 밥솥 · 6 찻잎 정원 · 7 수산시장 · 8 온천탕 · F1 간장 늪 · F2 라멘 급류 · F3 디저트 냉장고 · F4 방방 미로 · F5 등불 다리 · F6 파도타기 · F7 샤리싸움 · M 한 판(라운드 3개) · K 방 모드(일반/스킬) · Tab 튜닝 · H 도움말 끄기 · F12 스크린샷\n" +
+                    "패드: 왼스틱 이동 · A 점프 · X 다이브 · LT/Y 공격 · RB 스킬 · 오른스틱 시점 · Select 튜닝 · Start 체크포인트",
                     _small);
             }
             GUILayout.EndVertical();

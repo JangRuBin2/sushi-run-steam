@@ -56,6 +56,8 @@ namespace SushiRun.Runtime
 
         private SushiCharacter _ch;
         private AttackAbility _attack;
+        private SkillAbility _skill;
+        private bool _skillPress;
         private Vector2 _move;
         private bool _jump;
         private bool _dive;
@@ -105,17 +107,26 @@ namespace SushiRun.Runtime
             return v;
         }
 
+        public bool ConsumeSkill()
+        {
+            bool v = _skillPress;
+            _skillPress = false;
+            return v;
+        }
+
         public void ClearPresses()
         {
             _jump = false;
             _dive = false;
             _attackPress = false;
+            _skillPress = false;
         }
 
         private void Awake()
         {
             _ch = GetComponent<SushiCharacter>();
             _attack = GetComponent<AttackAbility>();
+            _skill = GetComponent<SkillAbility>();
             _speed = Random.Range(0.8f, 1f);
             if (_ch != null)
             {
@@ -327,6 +338,12 @@ namespace SushiRun.Runtime
                 _dive = true;
             }
 
+            // 밀려오는 파도 둔덕(LoopMover에 실린 낮은 막대)이 바로 앞이면 점프 (파도타기 맵)
+            if (_ch.IsGrounded && dir != Vector3.zero && MovingBarAhead(pos, dir))
+            {
+                TryJump(now);
+            }
+
             // 방해꾼: 쫓던 상대가 바로 앞이면 다이브로 들이받기 (앞이 바닥일 때만)
             if (Troublemaker && _chase != null && _ch.IsGrounded && dir != Vector3.zero && GroundAhead(pos, dir))
             {
@@ -343,6 +360,13 @@ namespace SushiRun.Runtime
                 && Random.value < AttackChancePerSecond * Time.deltaTime)
             {
                 _attackPress = true;
+            }
+
+            // 스킬 모드: 맞을 상대가 앞에 있으면 가끔 스킬 (공격과 같은 확률)
+            if (_skill != null && _skill.CanUseNow && !Level.BotAttacksPaused && _skill.WouldHitSomeone()
+                && Random.value < AttackChancePerSecond * Time.deltaTime)
+            {
+                _skillPress = true;
             }
 
             // 끼어서 못 움직이면 점프 + 길에서 조금 비켜 보기
@@ -741,6 +765,34 @@ namespace SushiRun.Runtime
             _jump = true;
             _nextJumpAllowed = now + 0.45f;
             return true;
+        }
+
+        /// <summary>LoopMover로 움직이는 낮은 막대(파도 둔덕)가 앞 0.4~2.4 m 안, 막대 폭 안에 있나요. 회전 막대는 따로 봐요.</summary>
+        private static bool MovingBarAhead(Vector3 pos, Vector3 dir)
+        {
+            List<KnockHazard> hazards = KnockHazard.Active;
+            for (int i = 0; i < hazards.Count; i++)
+            {
+                KnockHazard h = hazards[i];
+                if (h == null || !h.Low || h.Rotator != null || h.Box == null || h.GetComponentInParent<LoopMover>() == null)
+                {
+                    continue;
+                }
+                Transform t = h.Box.transform;
+                Vector3 local = t.InverseTransformPoint(pos) - h.Box.center;
+                if (Mathf.Abs(local.x) > h.Box.size.x * 0.5f + 0.5f)
+                {
+                    continue;
+                }
+                Vector3 to = t.TransformPoint(h.Box.center) - pos;
+                to.y = 0f;
+                float ahead = Vector3.Dot(to, dir);
+                if (ahead > 0.4f && ahead < 2.4f)
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>앞 3 m가 끊김 없이 바닥인가요 (다이브해도 되나).</summary>
