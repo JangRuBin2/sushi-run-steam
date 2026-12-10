@@ -24,6 +24,7 @@ namespace SushiRun.Runtime
         {
             All.Clear(); // 도메인 리로드를 끈 에디터에서도 깨끗하게
             s_nextId = 1;
+            RemoteHitRequested = null;
         }
 
         public MoveTuning Tuning = new MoveTuning();
@@ -53,6 +54,16 @@ namespace SushiRun.Runtime
         public event System.Action Despawned;
         public event System.Action Respawned;
 
+        /// <summary>네트워크: 내 공격이 다른 사람 캐릭터(원격)를 맞혔을 때 (대상, 튕길 속도, 넘어질 시간). NetPlay가 주인에게 보내요.</summary>
+        public static event System.Action<SushiCharacter, Vector3, float> RemoteHitRequested;
+
+        // 원격 캐릭터 이벤트 번호 (NetPlay가 주고받음)
+        public const byte EventJumped = 1;
+        public const byte EventLanded = 2;
+        public const byte EventDived = 3;
+        public const byte EventKnocked = 4;
+        public const byte EventGotUp = 5;
+
         private Rigidbody _rb;
         private CapsuleCollider _col;
         private MotorState _motor = new MotorState();
@@ -62,6 +73,11 @@ namespace SushiRun.Runtime
         private IPlatformMotion _lastPlatform;
 
         public int Id { get; private set; }
+
+        /// <summary>다른 사람이 조종하는 캐릭터 (네트워크로 받은 위치를 따라가기만 해요 — 물리·판정 없음).</summary>
+        public bool IsRemote { get; private set; }
+
+        private Vector3 _remoteVelocity;
         public ISushiInput Input { get; set; }
         public Rigidbody Body => _rb;
         public MotorMode Mode => _motor.Mode;
@@ -76,7 +92,7 @@ namespace SushiRun.Runtime
         public IPlatformMotion GroundPlatform => IsGrounded ? _lastPlatform : null;
 
         /// <summary>발판 기준 속도 (연출용 — 회전 접시 위에서 가만히 있으면 0).</summary>
-        public Vector3 RelativeVelocity => _rb != null ? _rb.linearVelocity - PlatformVelocity : Vector3.zero;
+        public Vector3 RelativeVelocity => IsRemote ? _remoteVelocity : (_rb != null ? _rb.linearVelocity - PlatformVelocity : Vector3.zero);
 
         /// <summary>몸 가운데 (공격 거리 계산용).</summary>
         public Vector3 Center => (_rb != null ? _rb.position : transform.position) + Vector3.up * (Height * 0.5f);
@@ -150,7 +166,7 @@ namespace SushiRun.Runtime
 
         private void FixedUpdate()
         {
-            if (IsDespawned || _rb == null)
+            if (IsDespawned || _rb == null || IsRemote)
             {
                 return;
             }
@@ -262,9 +278,9 @@ namespace SushiRun.Runtime
         /// <summary>맞아서 날아감 + 넘어짐. velocity = 새 속도(월드), stun = 넘어져 있는 시간(초).</summary>
         public void Knock(Vector3 velocity, float stun)
         {
-            if (IsDespawned || _rb == null)
+            if (IsDespawned || _rb == null || IsRemote)
             {
-                return;
+                return; // 원격 캐릭터는 주인 PC에서만 넘어져요 (장애물은 각자 자기 캐릭터만 판정)
             }
             float now = Time.fixedTime;
             MoveLogic.KnockDown(_motor, now, Tuning);
@@ -286,8 +302,11 @@ namespace SushiRun.Runtime
             IsGrounded = false;
             if (_rb != null)
             {
-                _rb.linearVelocity = Vector3.zero; // 키네마틱으로 바꾸기 전에 (키네마틱에 속도 쓰면 경고)
-                _rb.angularVelocity = Vector3.zero;
+                if (!_rb.isKinematic)
+                {
+                    _rb.linearVelocity = Vector3.zero; // 키네마틱으로 바꾸기 전에 (키네마틱에 속도 쓰면 경고)
+                    _rb.angularVelocity = Vector3.zero;
+                }
                 _rb.isKinematic = true;
             }
             if (_col != null)
@@ -314,7 +333,7 @@ namespace SushiRun.Runtime
             }
             Quaternion rot = Quaternion.Euler(0f, _facingDeg, 0f);
             IsDespawned = false;
-            _rb.isKinematic = false;
+            _rb.isKinematic = IsRemote;
             if (_col != null)
             {
                 _col.enabled = true;
@@ -322,8 +341,12 @@ namespace SushiRun.Runtime
             transform.SetPositionAndRotation(pos, rot);
             _rb.position = pos;
             _rb.rotation = rot;
-            _rb.linearVelocity = Vector3.zero;
-            _rb.angularVelocity = Vector3.zero;
+            if (!IsRemote)
+            {
+                _rb.linearVelocity = Vector3.zero;
+                _rb.angularVelocity = Vector3.zero;
+            }
+            _remoteVelocity = Vector3.zero;
             _motor = new MotorState();
             _groundIgnoreUntil = 0f;
             _lastGroundCollider = null;
@@ -339,6 +362,73 @@ namespace SushiRun.Runtime
                 Visual.gameObject.SetActive(true);
             }
             Respawned?.Invoke();
+        }
+
+        // ───────────── 원격 캐릭터 (네트워크) ─────────────
+
+        /// <summary>원격 캐릭터로 바꿔요: 키네마틱(밀기만 하고 밀리지 않음), 입력·물리 없음. 만든 직후 한 번.</summary>
+        public void MakeRemote()
+        {
+            IsRemote = true;
+            Input = null;
+            if (_rb != null)
+            {
+                _rb.linearVelocity = Vector3.zero;
+                _rb.angularVelocity = Vector3.zero;
+                _rb.isKinematic = true;
+                _rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative; // 키네마틱이 쓸 수 있는 연속 충돌
+            }
+        }
+
+        /// <summary>네트워크로 받은 상태를 입혀요 (FixedUpdate에서 부르세요). 연출(JellyBody)이 속도·모드·땅을 읽어요.</summary>
+        public void ApplyRemote(Vector3 pos, float yawDeg, Vector3 velocity, MotorMode mode, bool grounded)
+        {
+            if (!IsRemote || _rb == null || IsDespawned)
+            {
+                return;
+            }
+            _facingDeg = Mathf.Repeat(yawDeg, 360f);
+            _rb.MovePosition(pos);
+            _rb.MoveRotation(Quaternion.Euler(0f, _facingDeg, 0f));
+            _remoteVelocity = velocity;
+            _motor.Mode = mode;
+            IsGrounded = grounded;
+        }
+
+        /// <summary>원격 캐릭터 연출 이벤트 (점프·착지·다이브·넘어짐·일어남). value = 착지 속도, vec = 튕긴 속도.</summary>
+        public void PlayRemoteEvent(byte kind, Vector3 vec, float value)
+        {
+            if (!IsRemote)
+            {
+                return;
+            }
+            switch (kind)
+            {
+                case EventJumped:
+                    Jumped?.Invoke();
+                    break;
+                case EventLanded:
+                    Landed?.Invoke(value);
+                    break;
+                case EventDived:
+                    Dived?.Invoke();
+                    break;
+                case EventKnocked:
+                    KnockedDown?.Invoke(vec);
+                    break;
+                case EventGotUp:
+                    GotUp?.Invoke();
+                    break;
+            }
+        }
+
+        /// <summary>내 공격이 이 원격 캐릭터를 맞힘 → 주인에게 보내 달라고 알려요.</summary>
+        public void RequestRemoteHit(Vector3 velocity, float stun)
+        {
+            if (IsRemote && !IsDespawned)
+            {
+                RemoteHitRequested?.Invoke(this, velocity, stun);
+            }
         }
     }
 }
