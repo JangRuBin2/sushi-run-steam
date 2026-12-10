@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace SushiRun.Runtime
 {
-    public sealed class OrcaChaser : MonoBehaviour
+    public sealed class OrcaChaser : MonoBehaviour, INetContinuous
     {
         private enum State
         {
@@ -40,6 +40,11 @@ namespace SushiRun.Runtime
         private Vector2 _patrolPoint;
         private Transform _body;
         private Transform _tail;
+
+        // 친구와 플레이: 참가자는 방장이 보낸 위치·상태를 따라가요 (먹기 판정은 각자 자기 캐릭터만)
+        private Vector3 _netPos;
+        private Vector3 _netHeading = Vector3.forward;
+        private bool _netHas;
 
         private void Start()
         {
@@ -85,6 +90,12 @@ namespace SushiRun.Runtime
         {
             float dt = Time.fixedDeltaTime;
             float now = Time.fixedTime;
+            if (NetClock.Follower)
+            {
+                FollowHost(now, dt);
+                Pose(now);
+                return;
+            }
             switch (_state)
             {
                 case State.Rest:
@@ -157,6 +168,87 @@ namespace SushiRun.Runtime
                 }
             }
             Pose(now);
+        }
+
+        // ───────────── 친구와 플레이 ─────────────
+
+        public int NetFloats => 12;
+
+        /// <summary>방장: 위치(3)·방향(x,z)·상태·상태 남은 초·덮치기 시작(3)·끝(2: x,z).</summary>
+        public void NetWrite(List<float> buf)
+        {
+            float now = Time.fixedTime;
+            buf.Add(_pos.x);
+            buf.Add(_pos.y);
+            buf.Add(_pos.z);
+            buf.Add(_heading.x);
+            buf.Add(_heading.z);
+            buf.Add((float)(int)_state);
+            buf.Add(Mathf.Max(0f, _stateUntil - now));
+            buf.Add(_lungeFrom.x);
+            buf.Add(_lungeFrom.y);
+            buf.Add(_lungeFrom.z);
+            buf.Add(_lungeTo.x);
+            buf.Add(_lungeTo.z);
+        }
+
+        public void NetRead(float[] d, int o, float latency)
+        {
+            float now = Time.fixedTime;
+            var state = (State)Mathf.RoundToInt(d[o + 5]);
+            _netPos = new Vector3(d[o], d[o + 1], d[o + 2]);
+            Vector3 h = new Vector3(d[o + 3], 0f, d[o + 4]);
+            if (h.sqrMagnitude > 1e-4f)
+            {
+                _netHeading = h.normalized;
+            }
+            if (state != _state)
+            {
+                if (state == State.Lunge)
+                {
+                    _ate = false; // 새로 덮쳐요 → 내 캐릭터를 먹을 수 있어요
+                }
+                _state = state;
+            }
+            _stateUntil = now + d[o + 6] - latency;
+            _lungeFrom = new Vector3(d[o + 7], d[o + 8], d[o + 9]);
+            _lungeTo = new Vector3(d[o + 10], WaterY, d[o + 11]);
+            if (!_netHas)
+            {
+                _pos = _netPos; // 처음엔 바로
+                _heading = _netHeading;
+                _netHas = true;
+            }
+        }
+
+        /// <summary>참가자: 방장 위치로 부드럽게, 덮칠 때는 방장과 같은 궤적으로 + 내 캐릭터 먹기 판정.</summary>
+        private void FollowHost(float now, float dt)
+        {
+            if (!_netHas)
+            {
+                return;
+            }
+            if (_state == State.Lunge)
+            {
+                float u = 1f - Mathf.Clamp01((_stateUntil - now) / LungeTime);
+                _pos = Vector3.Lerp(_lungeFrom, _lungeTo, u);
+                if (!_ate && u >= 0.45f)
+                {
+                    _ate = true;
+                    TryEat(); // 원격 캐릭터는 Eaten이 무시해요 → 내 캐릭터만
+                }
+                return;
+            }
+            float speed = _state == State.Chase ? ChaseSpeed : PatrolSpeed;
+            Vector3 ahead = _netPos + _netHeading * (speed * 0.1f); // 받은 뒤 조금 더 갔을 자리
+            _pos = Vector3.Lerp(_pos, ahead, 1f - Mathf.Exp(-8f * dt));
+            _heading = Vector3.Slerp(_heading, _netHeading, 1f - Mathf.Exp(-8f * dt));
+            _heading.y = 0f;
+            if (_heading.sqrMagnitude < 1e-4f)
+            {
+                _heading = Vector3.forward;
+            }
+            _heading.Normalize();
         }
 
         private void TryEat()

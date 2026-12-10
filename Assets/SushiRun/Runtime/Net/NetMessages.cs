@@ -59,8 +59,9 @@ namespace SushiRun.Runtime
     public struct NetEventMsg : IBroadcast
     {
         public int Id;
-        public byte Kind; // SushiCharacter.Event* 또는 NetEventAttack
+        public byte Kind; // SushiCharacter.Event* 또는 NetPlay.EventAttack·EventThrow
         public Vector3 Vec;
+        public Vector3 Vec2; // 밥풀 던지기: 속도 (Vec = 출발 자리)
         public float Value;
     }
 

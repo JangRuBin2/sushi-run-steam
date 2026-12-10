@@ -12,6 +12,7 @@ namespace SushiRun.Runtime
     public sealed class NetPlay : MonoBehaviour
     {
         public const byte EventAttack = 100;
+        public const byte EventThrow = 101; // 샤리싸움 밥풀
 
         [Tooltip("내 상태를 보내는 횟수 (초당)")]
         public float SendRate = 20f;
@@ -34,9 +35,9 @@ namespace SushiRun.Runtime
         private Transform _puppetRoot;
         private float _sendTimer;
         private SushiCharacter _boundPlayer;
-        private Rotator[] _rotors = new Rotator[0];
+        private INetContinuous[] _syncs = new INetContinuous[0];
         private INetHazard[] _hazards = new INetHazard[0];
-        private readonly List<float> _rotorBuf = new List<float>();
+        private readonly List<float> _syncBuf = new List<float>();
         private float _levelTimer;
         private bool _clockSet;
         private AttackAbility _boundAttack;
@@ -76,6 +77,7 @@ namespace SushiRun.Runtime
             Session.LevelReceived += OnLevel;
             Session.HazardReceived += OnHazard;
             NetHazards.Started += OnHazardStarted;
+            ShariThrower.Thrown += OnMyThrow;
             SushiCharacter.RemoteHitRequested += OnRemoteHitRequested;
 
             var root = new GameObject("NetPuppets");
@@ -96,6 +98,7 @@ namespace SushiRun.Runtime
         {
             SushiCharacter.RemoteHitRequested -= OnRemoteHitRequested;
             NetHazards.Started -= OnHazardStarted;
+            ShariThrower.Thrown -= OnMyThrow;
             NetClock.Reset();
             if (Game != null)
             {
@@ -153,6 +156,7 @@ namespace SushiRun.Runtime
 
         private void OnConnected()
         {
+            NetClock.Online = true;
             Debug.Log("[Net] 접속 완료, 내 번호 #" + Session.LocalId);
         }
 
@@ -243,6 +247,10 @@ namespace SushiRun.Runtime
             NetPuppet p = ch.gameObject.AddComponent<NetPuppet>();
             p.NetId = id;
             p.DisplayName = name;
+            if (Game.CurrentLevel is SurfRaceLevel)
+            {
+                SurfBoard.Attach(ch); // 파도타기: 친구도 자기 토핑 보드 위에
+            }
             return p;
         }
 
@@ -277,6 +285,16 @@ namespace SushiRun.Runtime
         private void OnEvent(NetEventMsg m)
         {
             NetPuppet p;
+            if (m.Kind == EventThrow)
+            {
+                // 친구가 던진 밥풀: 내 PC에도 똑같이 날려요. 맞았는지는 내 PC가 내 캐릭터만 판정 (ShariBall은 등록된 캐릭터만 맞힘)
+                var shari = Game != null ? Game.CurrentLevel as ShariFightLevel : null;
+                if (shari != null && _puppets.TryGetValue(m.Id, out p) && p != null)
+                {
+                    ShariBall.Throw(shari, p.Character, m.Vec, Vector3.ClampMagnitude(m.Vec2, 40f), shari.Config);
+                }
+                return;
+            }
             if (_puppets.TryGetValue(m.Id, out p) && p != null)
             {
                 p.PlayEvent(m);
@@ -307,8 +325,24 @@ namespace SushiRun.Runtime
         private void OnRunBuilt()
         {
             PrototypeLevel level = Game != null ? Game.CurrentLevel : null;
-            _rotors = level != null ? level.GetComponentsInChildren<Rotator>(true) : new Rotator[0];
+            _syncs = level != null ? level.GetComponentsInChildren<INetContinuous>(true) : new INetContinuous[0];
             _hazards = level != null ? level.GetComponentsInChildren<INetHazard>(true) : new INetHazard[0];
+            bool surf = level is SurfRaceLevel;
+            foreach (NetPuppet p in _puppets.Values)
+            {
+                if (p == null || p.Character == null)
+                {
+                    continue;
+                }
+                if (surf)
+                {
+                    SurfBoard.Attach(p.Character);
+                }
+                else
+                {
+                    SurfBoard.Detach(p.Character); // 친구 캐릭터는 맵이 바뀌어도 남아서 직접 떼요
+                }
+            }
             UnbindPlayer();
             _boundPlayer = Game != null ? Game.PlayerCharacter : null;
             if (_boundPlayer == null)
@@ -378,6 +412,14 @@ namespace SushiRun.Runtime
             SendMyEvent(SushiCharacter.EventGotUp, Vector3.zero, 0f);
         }
 
+        private void OnMyThrow(SushiCharacter ch, Vector3 spawn, Vector3 vel)
+        {
+            if (Online && Game != null && ch == Game.PlayerCharacter)
+            {
+                Session.SendEvent(new NetEventMsg { Kind = EventThrow, Vec = spawn, Vec2 = vel });
+            }
+        }
+
         private void OnMyAttacked(int hits)
         {
             SendMyEvent(EventAttack, Vector3.zero, hits);
@@ -417,7 +459,7 @@ namespace SushiRun.Runtime
                 }
             }
 
-            if (Session.IsServer && _rotors.Length > 0)
+            if (Session.IsServer && _syncs.Length > 0)
             {
                 _levelTimer -= Time.deltaTime;
                 if (_levelTimer <= 0f)
@@ -450,24 +492,35 @@ namespace SushiRun.Runtime
             NetClock.Offset = Mathf.Lerp(NetClock.Offset, sample, 0.1f);
         }
 
+        private int TotalSyncFloats()
+        {
+            int n = 0;
+            for (int i = 0; i < _syncs.Length; i++)
+            {
+                n += _syncs[i].NetFloats; // 맵을 만들 때 정해지는 개수 (오브젝트가 없어져도 자리는 그대로)
+            }
+            return n;
+        }
+
         private void SendLevelState()
         {
-            _rotorBuf.Clear();
-            for (int i = 0; i < _rotors.Length; i++)
+            _syncBuf.Clear();
+            for (int i = 0; i < _syncs.Length; i++)
             {
-                if (_rotors[i] != null)
+                INetContinuous c = _syncs[i];
+                if ((c as Object) != null)
                 {
-                    _rotors[i].NetWrite(_rotorBuf);
+                    c.NetWrite(_syncBuf);
                 }
                 else
                 {
-                    for (int k = 0; k < Rotator.NetFloats; k++)
+                    for (int k = 0; k < c.NetFloats; k++)
                     {
-                        _rotorBuf.Add(0f);
+                        _syncBuf.Add(0f);
                     }
                 }
             }
-            Session.ServerSendLevel(_rotorBuf.ToArray());
+            Session.ServerSendLevel(_syncBuf.ToArray());
         }
 
         private void OnLevel(NetLevelMsg m)
@@ -478,20 +531,20 @@ namespace SushiRun.Runtime
             }
             UpdateClock(m.HostTime, false);
             float[] d = m.Rotors;
-            if (d == null || d.Length != _rotors.Length * Rotator.NetFloats)
+            if (d == null || d.Length != TotalSyncFloats())
             {
                 return; // 맵 구성이 다름 (버전이 다른 빌드?)
             }
             float latency = Mathf.Clamp(NetClock.Now - m.HostTime, 0f, 0.5f);
-            for (int i = 0; i < _rotors.Length; i++)
+            int o = 0;
+            for (int i = 0; i < _syncs.Length; i++)
             {
-                if (_rotors[i] == null)
+                INetContinuous c = _syncs[i];
+                if ((c as Object) != null)
                 {
-                    continue;
+                    c.NetRead(d, o, latency);
                 }
-                int o = i * Rotator.NetFloats;
-                var rot = new Quaternion(d[o], d[o + 1], d[o + 2], d[o + 3]);
-                _rotors[i].NetApply(rot, d[o + 4], d[o + 5], latency);
+                o += c.NetFloats;
             }
         }
 

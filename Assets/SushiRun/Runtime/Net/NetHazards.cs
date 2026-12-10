@@ -2,6 +2,7 @@
 // 장애물은 고른 순간 Report를 부르고, 참가자 PC에서는 NetStart로 같은 것을 시작해요.
 // 판정(넘어뜨리기)은 각 PC가 자기 캐릭터만 해요 (원격 캐릭터는 Knock를 무시).
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace SushiRun.Runtime
@@ -10,6 +11,18 @@ namespace SushiRun.Runtime
     {
         /// <summary>참가자 PC: 방장이 보낸 것으로 시작 (Report는 부르지 않아요).</summary>
         void NetStart(Vector4[] data);
+    }
+
+    /// <summary>방장이 계속 보내는 상태 (회전체·범고래). 맵 안 순서대로 이어 붙여 초당 4번.</summary>
+    public interface INetContinuous
+    {
+        int NetFloats { get; }
+
+        /// <summary>방장: 지금 상태를 NetFloats개 붙여요.</summary>
+        void NetWrite(List<float> buf);
+
+        /// <summary>참가자: d[o..o+NetFloats)를 latency초 전 방장 상태로 받아요.</summary>
+        void NetRead(float[] d, int o, float latency);
     }
 
     public static class NetHazards

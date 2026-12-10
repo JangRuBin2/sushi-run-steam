@@ -5,7 +5,7 @@ using UnityEngine;
 namespace SushiRun.Runtime
 {
     [DisallowMultipleComponent]
-    public sealed class Rotator : MonoBehaviour, IPlatformMotion
+    public sealed class Rotator : MonoBehaviour, IPlatformMotion, INetContinuous
     {
         [Tooltip("돌리는 축 (로컬)")]
         public Vector3 LocalAxis = Vector3.up;
@@ -107,7 +107,12 @@ namespace SushiRun.Runtime
             buf.Add(Mathf.Max(0f, _holdUntil - Time.time));
         }
 
-        public const int NetFloats = 6;
+        public int NetFloats => 6;
+
+        public void NetRead(float[] d, int o, float latency)
+        {
+            NetApply(new Quaternion(d[o], d[o + 1], d[o + 2], d[o + 3]), d[o + 4], d[o + 5], latency);
+        }
 
         /// <summary>참가자: 방장 상태(latency초 전)에 맞춰요. 많이 어긋나면 바로, 조금이면 몇 틱에 걸쳐.</summary>
         public void NetApply(Quaternion hostRot, float speedDeg, float holdLeft, float latency)

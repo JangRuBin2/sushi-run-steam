@@ -9,6 +9,9 @@ namespace SushiRun.Runtime
         /// <summary>방장 시계 - 내 시계 (초). 방장·혼자면 0.</summary>
         public static float Offset;
 
+        /// <summary>친구와 플레이 중 (방장·참가자 모두). 혼자서만 되는 규칙(샤리싸움 왕 뽑기 등)을 꺼요.</summary>
+        public static bool Online;
+
         /// <summary>참가자(방장 아님) — 랜덤 장애물을 직접 고르지 않고 방장이 보낸 것만 따라요.</summary>
         public static bool Follower;
 
@@ -28,6 +31,7 @@ namespace SushiRun.Runtime
         public static void Reset()
         {
             Offset = 0f;
+            Online = false;
             Follower = false;
             LevelStart = -1f;
         }

@@ -43,11 +43,11 @@ namespace SushiRun.Runtime
 
         public override bool FallEliminates => true;
 
-        public override float RoundTimeLeft => Mathf.Max(0f, RoundSeconds - (Time.time - _roundStart));
+        public override float RoundTimeLeft => Mathf.Max(0f, RoundSeconds - (NetClock.Now - _roundStart));
 
         public override bool BotAttacksPaused => ThrowsPaused;
 
-        public bool ThrowsPaused => Time.time - _roundStart < StartHold;
+        public bool ThrowsPaused => NetClock.Now - _roundStart < StartHold;
 
         public SushiCharacter King => _king;
 
@@ -106,7 +106,7 @@ namespace SushiRun.Runtime
                 _spawns.Add(Quaternion.Euler(0f, i * 45f + 22.5f, 0f) * new Vector3(0f, 0.05f, 3.6f));
             }
             BotPath.Clear();
-            _roundStart = Time.time;
+            _roundStart = NetClock.StartOrNow; // 친구와 플레이: 방장이 맵을 만든 시각 (혼자면 지금)
             _nextRoll = _roundStart + StartHold + Config.KingRollEvery;
         }
 
@@ -160,9 +160,13 @@ namespace SushiRun.Runtime
         {
             base.Update();
             float now = Time.time;
-            if (!MatchMode && now - _roundStart >= RoundSeconds)
+            float netNow = NetClock.Now; // 판 박자는 방장 시계
+            if (!MatchMode && netNow - _roundStart >= RoundSeconds)
             {
-                _roundStart = now; // 시제품: 시간만 다시 (탈락은 3초 뒤 부활)
+                while (netNow - _roundStart >= RoundSeconds)
+                {
+                    _roundStart += RoundSeconds; // 시제품: 시간만 다시 (탈락은 3초 뒤 부활). 늦게 들어와도 방장과 같은 판
+                }
             }
             if (_king != null && (now >= _kingUntil || _king.IsDespawned))
             {
@@ -177,6 +181,10 @@ namespace SushiRun.Runtime
 
         private void RollKing()
         {
+            if (NetClock.Online)
+            {
+                return; // 친구와 플레이: 왕 오니기리는 아직 혼자서만 (PC마다 따로 뽑히지 않게)
+            }
             var ids = new List<int>();
             List<SushiCharacter> alive = InCharacters();
             for (int i = 0; i < alive.Count; i++)
@@ -290,7 +298,8 @@ namespace SushiRun.Runtime
                     ammo = "밥풀 " + new string('●', n) + new string('○', Mathf.Max(0, Config.Ammo - n));
                 }
             }
-            string king = _king != null
+            string king = NetClock.Online ? "왕 오니기리: 친구와 플레이에서는 아직 없음"
+                : _king != null
                 ? string.Format("왕 오니기리: {0} ({1:0}초)", _king == player ? "나" : _king.DisplayName, KingTimeLeft)
                 : string.Format("왕 오니기리 추첨까지 {0:0}초 ({1:0}%)", NextRollIn, Config.KingChance * 100f);
             return string.Format("{0}  ·  F/공격 = 밥풀 던지기\n남은 시간 {1:00}초 · 체력 {2}/{3} · {4}\n{5} · 남은 {6}명",
