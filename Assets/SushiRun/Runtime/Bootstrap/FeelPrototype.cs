@@ -60,6 +60,7 @@ namespace SushiRun.Runtime
         public event System.Action RunBuilt;
 
         public NetPlay Net { get; private set; }
+        public SettingsMenu Settings { get; private set; }
         public LevelKind CurrentKind { get; private set; }
 
         // 프로필이 없을 때 쓰는 값
@@ -162,6 +163,7 @@ namespace SushiRun.Runtime
             CreateCamera();
             Net = gameObject.AddComponent<NetPlay>();
             Net.Game = this;
+            Settings = gameObject.AddComponent<SettingsMenu>();
             Build(StartLevel);
         }
 
@@ -521,8 +523,8 @@ namespace SushiRun.Runtime
             }
 
             Mouse mouse = Mouse.current;
-            bool netPanel = Net != null && Net.PanelOpen;
-            if (mouse != null && mouse.leftButton.wasPressedThisFrame && !_showTuning && !netPanel && Cursor.lockState != CursorLockMode.Locked)
+            bool menuOpen = (Net != null && Net.PanelOpen) || (Settings != null && Settings.IsOpen);
+            if (mouse != null && mouse.leftButton.wasPressedThisFrame && !_showTuning && !menuOpen && Cursor.lockState != CursorLockMode.Locked)
             {
                 Cursor.lockState = CursorLockMode.Locked;
                 Cursor.visible = false;
@@ -535,7 +537,7 @@ namespace SushiRun.Runtime
             if (_input != null)
             {
                 // 튜닝 패널이 열려 있으면 캐릭터 조작을 막아요 (맵을 다시 만들어도 매 프레임 맞춤)
-                _input.InputEnabled = !_showTuning && !netPanel;
+                _input.InputEnabled = !_showTuning && !menuOpen;
             }
         }
 
@@ -626,7 +628,7 @@ namespace SushiRun.Runtime
         private void OnGUI()
         {
             EnsureStyles();
-            float scale = Mathf.Max(1f, Screen.height / 900f);
+            float scale = GameSettings.GuiScale();
             GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(scale, scale, 1f));
             float w = Screen.width / scale;
             float h = Screen.height / scale;
@@ -662,7 +664,7 @@ namespace SushiRun.Runtime
                 GUILayout.Label(
                     "이동 WASD/방향키 · 시점 마우스 (화면 클릭 = 잠금, Esc = 풀기)\n" +
                     "점프 Space · 다이브 Shift/E · 공격 F · 스킬 Q (스킬 모드)\n" +
-                    "R 체크포인트로 · 1 회전 벨트 · 2 꼬치 쇼다운 · 3 설거지통 · 4 우주 · 5 밥솥 · 6 찻잎 정원 · 7 수산시장 · 8 온천탕 · F1 간장 늪 · F2 라멘 급류 · F3 디저트 냉장고 · F4 방방 미로 · F5 등불 다리 · F6 파도타기 · F7 샤리싸움 · M 한 판(라운드 3개) · K 방 모드(일반/스킬) · N 친구와 플레이 · Tab 튜닝 · H 도움말 끄기 · F12 스크린샷\n" +
+                    "R 체크포인트로 · 1 회전 벨트 · 2 꼬치 쇼다운 · 3 설거지통 · 4 우주 · 5 밥솥 · 6 찻잎 정원 · 7 수산시장 · 8 온천탕 · F1 간장 늪 · F2 라멘 급류 · F3 디저트 냉장고 · F4 방방 미로 · F5 등불 다리 · F6 파도타기 · F7 샤리싸움 · M 한 판(라운드 3개) · K 방 모드(일반/스킬) · N 친구와 플레이 · O 설정 · Tab 튜닝 · H 도움말 끄기 · F12 스크린샷\n" +
                     "패드: 왼스틱 이동 · A 점프 · X 다이브 · LT/Y 공격 · RB 스킬 · 오른스틱 시점 · Select 튜닝 · Start 체크포인트",
                     _small);
             }
@@ -687,6 +689,7 @@ namespace SushiRun.Runtime
             }
             else
             {
+                GUI.Label(new Rect(w - 160f, h - 58f, 150f, 24f), "O: 설정", _small);
                 GUI.Label(new Rect(w - 160f, h - 34f, 150f, 24f), "Tab: 튜닝 패널", _small);
             }
         }

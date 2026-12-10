@@ -663,7 +663,7 @@ namespace SushiRun.Runtime
         private void OnGUI()
         {
             EnsureStyles();
-            float scale = Mathf.Max(1f, Screen.height / 900f);
+            float scale = GameSettings.GuiScale();
             GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(scale, scale, 1f));
             float w = Screen.width / scale;
             float h = Screen.height / scale;
