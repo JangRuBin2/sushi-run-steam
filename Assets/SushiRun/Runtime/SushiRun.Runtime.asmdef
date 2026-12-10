@@ -6,7 +6,9 @@
         "Unity.InputSystem",
         "com.rlabrecque.steamworks.net",
         "FishNet.Runtime",
-        "FishySteamworks"
+        "FishySteamworks",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

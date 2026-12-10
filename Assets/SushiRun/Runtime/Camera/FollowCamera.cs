@@ -51,7 +51,7 @@ namespace SushiRun.Runtime
         private void Awake()
         {
             _cam = GetComponent<Camera>();
-            _fov = new Spring1D(BaseFov);
+            _fov = new Spring1D(BaseFov + GameSettings.FovOffset);
             _dist = new Spring1D(Distance);
         }
 
@@ -176,7 +176,7 @@ namespace SushiRun.Runtime
             if (_cam != null)
             {
                 bool diving = Target != null && Target.Mode == MotorMode.Diving;
-                _fov.Step(BaseFov + (diving ? DiveFovKick : 0f), 3.5f, 0.65f, dt);
+                _fov.Step(BaseFov + GameSettings.FovOffset + (diving ? DiveFovKick : 0f), 3.5f, 0.65f, dt); // 시야각 설정은 기본 60° 대비 차이만큼
                 _cam.fieldOfView = _fov.Value;
             }
         }

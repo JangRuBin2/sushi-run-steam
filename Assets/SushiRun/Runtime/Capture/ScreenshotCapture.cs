@@ -101,7 +101,7 @@ namespace SushiRun.Runtime
                 _style = new GUIStyle(GUI.skin.box) { fontSize = 15, alignment = TextAnchor.MiddleCenter };
                 _style.normal.textColor = Color.white;
             }
-            float scale = Mathf.Max(1f, Screen.height / 900f);
+            float scale = GameSettings.GuiScale();
             GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(scale, scale, 1f));
             float w = Screen.width / scale;
             float h = Screen.height / scale;

@@ -35,6 +35,10 @@ namespace SushiRun.Runtime
         {
             Vector2 look = _lookAccum;
             _lookAccum = Vector2.zero;
+            if (GameSettings.InvertY)
+            {
+                look.y = -look.y; // 설정: 상하 반전
+            }
             return look;
         }
 
@@ -149,13 +153,13 @@ namespace SushiRun.Runtime
                 Vector2 look = pad.rightStick.ReadValue();
                 if (look.magnitude > StickDeadZone)
                 {
-                    _lookAccum += look * (StickLookSpeed * Time.unscaledDeltaTime);
+                    _lookAccum += look * (StickLookSpeed * GameSettings.PadSensitivity * Time.unscaledDeltaTime);
                 }
             }
 
             if (mouse != null && Cursor.lockState == CursorLockMode.Locked)
             {
-                _lookAccum += mouse.delta.ReadValue() * MouseSensitivity;
+                _lookAccum += mouse.delta.ReadValue() * (MouseSensitivity * GameSettings.MouseSensitivity);
             }
 
             if (move.sqrMagnitude > 1f)
