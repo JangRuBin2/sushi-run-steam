@@ -6,7 +6,7 @@ using UnityEngine;
 namespace SushiRun.Runtime
 {
     [DisallowMultipleComponent]
-    public sealed class FishSlam : MonoBehaviour
+    public sealed class FishSlam : MonoBehaviour, INetHazard
     {
         public Vector3 Center;
 
@@ -43,13 +43,13 @@ namespace SushiRun.Runtime
         public void ResetCycle()
         {
             Clear();
-            _next = Time.time + 4f;
+            _next = NetClock.Now + 4f;
         }
 
         private void Update()
         {
-            float now = Time.time;
-            if (_fish == null && now >= _next)
+            float now = NetClock.Now; // 친구와 플레이: 방장 시계
+            if (NetHazards.SelfTrigger && _fish == null && now >= _next)
             {
                 _next = now + Interval;
                 Spawn(now);
@@ -87,8 +87,29 @@ namespace SushiRun.Runtime
         {
             Vector3 p = Center + new Vector3(Random.Range(-AreaHalf.x, AreaHalf.x), 0f, Random.Range(-AreaHalf.y, AreaHalf.y));
             RaycastHit hit;
-            _ground = Physics.Raycast(p + Vector3.up * 6f, Vector3.down, out hit, 12f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ? hit.point : p;
-            _rot = Quaternion.Euler(0f, Random.Range(0f, 180f), 0f);
+            Vector3 ground = Physics.Raycast(p + Vector3.up * 6f, Vector3.down, out hit, 12f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ? hit.point : p;
+            float yaw = Random.Range(0f, 180f);
+            StartFall(ground, yaw, now);
+            NetHazards.Report(this, new Vector4(ground.x, ground.y, ground.z, yaw)); // 참가자에게 같은 자리·방향으로
+        }
+
+        /// <summary>참가자 PC: 방장이 고른 자리(xyz)·방향(w)으로 떨어져요.</summary>
+        public void NetStart(Vector4[] data)
+        {
+            if (data == null || data.Length < 1)
+            {
+                return;
+            }
+            Clear();
+            float now = NetClock.Now;
+            _next = now + Interval;
+            StartFall(new Vector3(data[0].x, data[0].y, data[0].z), data[0].w, now);
+        }
+
+        private void StartFall(Vector3 ground, float yaw, float now)
+        {
+            _ground = ground;
+            _rot = Quaternion.Euler(0f, yaw, 0f);
             _warn = ProtoMaterials.VisualPart(transform, "FishShadow", PrimitiveType.Sphere, Vector3.zero, new Vector3(FishWidth, 0.04f, FishLength), _rot, WarnMat, false);
             _warn.transform.position = _ground + Vector3.up * 0.03f;
             _fish = BuildFish();
@@ -118,7 +139,7 @@ namespace SushiRun.Runtime
         private void Impact()
         {
             _impactAt = -1f;
-            _lieUntil = Time.time + LieSeconds;
+            _lieUntil = NetClock.Now + LieSeconds;
             if (_warn != null)
             {
                 Destroy(_warn);

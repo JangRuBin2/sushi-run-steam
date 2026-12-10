@@ -43,7 +43,7 @@ namespace SushiRun.Runtime
         {
             float period = Mathf.Max(0.1f, Period);
             float w = Mathf.PI * 2f / period;
-            float a = w * Time.fixedTime + Phase * Mathf.PI * 2f;
+            float a = w * NetClock.FixedNow + Phase * Mathf.PI * 2f;
             Vector3 axis = Axis.normalized;
             _velocity = axis * (Amplitude * w * Mathf.Cos(a));
             _rb.MovePosition(_origin + axis * (Amplitude * Mathf.Sin(a)));

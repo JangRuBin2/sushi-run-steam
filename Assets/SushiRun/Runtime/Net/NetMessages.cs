@@ -23,6 +23,24 @@ namespace SushiRun.Runtime
     {
         public byte Kind;
         public int Seq;
+        public float StartTime; // 방장이 이 맵을 만든 시각 (방장 시계) — 판 타이머·주기 장애물 기준
+        public float HostTime; // 보낸 순간 방장 시계 (참가자가 시계 차이를 재요)
+    }
+
+    /// <summary>서버 → 모두: 방장 맵 상태 (초당 4번). 회전체 각도·속도·멈춤 + 시계.</summary>
+    public struct NetLevelMsg : IBroadcast
+    {
+        public int Seq; // 맵 번호 (다른 맵 것은 버려요)
+        public float HostTime;
+        public float[] Rotors; // Rotator.NetFloats개씩
+    }
+
+    /// <summary>서버 → 모두: 방장 PC에서 랜덤 장애물이 시작됨 (Index = 맵 안 INetHazard 순서).</summary>
+    public struct NetHazardMsg : IBroadcast
+    {
+        public int Seq;
+        public int Index;
+        public Vector4[] Data;
     }
 
     /// <summary>내 캐릭터 상태 (초당 20번, 순서 보장 없음). Id는 서버가 채워요.</summary>

@@ -6,7 +6,7 @@ using UnityEngine;
 namespace SushiRun.Runtime
 {
     [DisallowMultipleComponent]
-    public sealed class ClawDrop : MonoBehaviour
+    public sealed class ClawDrop : MonoBehaviour, INetHazard
     {
         public Vector3 Center;
         public float AreaRadius = 8f;
@@ -45,7 +45,7 @@ namespace SushiRun.Runtime
         public void ResetCycle()
         {
             _phase = Phase.Idle;
-            _next = Time.time + 5f;
+            _next = NetClock.Now + 5f;
             if (_warn != null)
             {
                 Destroy(_warn);
@@ -63,20 +63,18 @@ namespace SushiRun.Runtime
             {
                 return;
             }
-            float now = Time.time;
+            float now = NetClock.Now; // 친구와 플레이: 방장 시계 (집게 흔들림도 같게)
             float t = now - _phaseAt;
             switch (_phase)
             {
                 case Phase.Idle:
                     Claw.position = Home + new Vector3(Mathf.Sin(now * 0.7f) * 1.5f, Mathf.Sin(now * 2f) * 0.2f, Mathf.Cos(now * 0.5f) * 1.5f);
-                    if (now >= _next)
+                    if (NetHazards.SelfTrigger && now >= _next)
                     {
                         _next = now + Interval;
-                        _from = Claw.position;
-                        _target = PickTarget();
-                        _warn = ProtoMaterials.VisualPart(transform, "ClawWarning", PrimitiveType.Cylinder, Vector3.zero, new Vector3(Radius * 2f, 0.01f, Radius * 2f), Quaternion.identity, WarnMat, false);
-                        _warn.transform.position = _target + Vector3.up * 0.03f;
-                        Begin(Phase.Move, now);
+                        Vector3 target = PickTarget();
+                        StartDrop(target, now);
+                        NetHazards.Report(this, target); // 친구와 플레이: 참가자에게 같은 자리로
                     }
                     break;
                 case Phase.Move:
@@ -111,6 +109,31 @@ namespace SushiRun.Runtime
                     break;
                 }
             }
+        }
+
+        private void StartDrop(Vector3 target, float now)
+        {
+            if (_warn != null)
+            {
+                Destroy(_warn);
+            }
+            _from = Claw.position;
+            _target = target;
+            _warn = ProtoMaterials.VisualPart(transform, "ClawWarning", PrimitiveType.Cylinder, Vector3.zero, new Vector3(Radius * 2f, 0.01f, Radius * 2f), Quaternion.identity, WarnMat, false);
+            _warn.transform.position = _target + Vector3.up * 0.03f;
+            Begin(Phase.Move, now);
+        }
+
+        /// <summary>참가자 PC: 방장이 고른 자리로 내려찍어요.</summary>
+        public void NetStart(Vector4[] data)
+        {
+            if (Claw == null || data == null || data.Length < 1)
+            {
+                return;
+            }
+            float now = NetClock.Now;
+            _next = now + Interval;
+            StartDrop(data[0], now);
         }
 
         private void Begin(Phase p, float now)

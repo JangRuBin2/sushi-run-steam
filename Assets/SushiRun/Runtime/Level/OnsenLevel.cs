@@ -31,6 +31,7 @@ namespace SushiRun.Runtime
         private readonly List<Vector3> _spawns = new List<Vector3>();
         private ClawDrop _claw;
         private float _roundStart;
+        private bool _roundStarted; // 처음 판은 방장이 맵을 만든 시각, 그다음은 한 판 길이씩
         private float _bestSurvive = -1f;
         private float _lastSurvive = -1f;
 
@@ -179,7 +180,8 @@ namespace SushiRun.Runtime
 
         private void NewRound()
         {
-            _roundStart = Time.time;
+            _roundStart = _roundStarted ? _roundStart + RoundSeconds : NetClock.StartOrNow;
+            _roundStarted = true;
             foreach (Tile t in _tiles)
             {
                 t.T.localPosition = t.Home;
@@ -193,7 +195,7 @@ namespace SushiRun.Runtime
         protected override void Update()
         {
             base.Update();
-            float t = Time.time - _roundStart;
+            float t = NetClock.Now - _roundStart;
             if (t >= RoundSeconds)
             {
                 NewRound();
@@ -274,7 +276,7 @@ namespace SushiRun.Runtime
         {
             Runner r = Find(player);
             float survive = r != null && r.RespawnAt < 0f ? Time.time - r.StartTime : 0f;
-            float t = Time.time - _roundStart;
+            float t = NetClock.Now - _roundStart;
             int sunk = t >= SinkEvery * 2f ? 2 : t >= SinkEvery ? 1 : 0;
             string next = sunk < SinkingRings
                 ? string.Format("물이 차오르기까지 {0:0}초", Mathf.Max(0f, SinkEvery * (sunk + 1) - t))

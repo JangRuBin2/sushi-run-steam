@@ -58,6 +58,14 @@ namespace SushiRun.Runtime
         public event Action<NetStateMsg> StateReceived;
         public event Action<NetEventMsg> EventReceived;
         public event Action<NetHitMsg> HitReceived;
+        public event Action<NetLevelMsg> LevelReceived;
+        public event Action<NetHazardMsg> HazardReceived;
+
+        /// <summary>왕복 지연 (초, Fish-Net이 잼). 아직 모르면 0.</summary>
+        public float RttSeconds => IsConnected && _nm.TimeManager != null ? _nm.TimeManager.RoundTripTime / 1000f : 0f;
+
+        /// <summary>방장: 지금 맵 번호.</summary>
+        public int MapSeq => _mapSeq;
 
         private NetworkManager _nm;
         private TransportKind _nmKind = TransportKind.None;
@@ -68,6 +76,7 @@ namespace SushiRun.Runtime
         private readonly Dictionary<int, string> _names = new Dictionary<int, string>();
         private byte _mapKind;
         private int _mapSeq;
+        private float _mapStart;
 
 #if UNITY_STANDALONE_WIN || UNITY_STANDALONE_LINUX || UNITY_STANDALONE_OSX
         private CSteamID _lobby = CSteamID.Nil;
@@ -254,6 +263,7 @@ namespace SushiRun.Runtime
             Active = true;
             _mapKind = mapKind;
             _mapSeq = 1;
+            _mapStart = Time.time;
             _order.Clear();
             _names.Clear();
             if (!_nm.ServerManager.StartConnection())
@@ -341,6 +351,8 @@ namespace SushiRun.Runtime
             nm.ClientManager.RegisterBroadcast<NetStateMsg>((m, c) => StateReceived?.Invoke(m));
             nm.ClientManager.RegisterBroadcast<NetEventMsg>((m, c) => EventReceived?.Invoke(m));
             nm.ClientManager.RegisterBroadcast<NetHitMsg>((m, c) => HitReceived?.Invoke(m));
+            nm.ClientManager.RegisterBroadcast<NetLevelMsg>((m, c) => LevelReceived?.Invoke(m));
+            nm.ClientManager.RegisterBroadcast<NetHazardMsg>((m, c) => HazardReceived?.Invoke(m));
             Debug.Log("[Net] NetworkManager 준비: " + kind);
             return nm;
         }
@@ -406,7 +418,31 @@ namespace SushiRun.Runtime
             }
             _mapKind = kind;
             _mapSeq++;
-            _nm.ServerManager.Broadcast(new NetMapMsg { Kind = _mapKind, Seq = _mapSeq }, true, Channel.Reliable);
+            _mapStart = Time.time;
+            _nm.ServerManager.Broadcast(MapMsg(), true, Channel.Reliable);
+        }
+
+        private NetMapMsg MapMsg()
+        {
+            return new NetMapMsg { Kind = _mapKind, Seq = _mapSeq, StartTime = _mapStart, HostTime = Time.time };
+        }
+
+        /// <summary>방장: 회전체 상태 (모두에게, 방장 자신은 받아도 무시).</summary>
+        public void ServerSendLevel(float[] rotors)
+        {
+            if (IsServer)
+            {
+                _nm.ServerManager.Broadcast(new NetLevelMsg { Seq = _mapSeq, HostTime = Time.time, Rotors = rotors }, true, Channel.Reliable);
+            }
+        }
+
+        /// <summary>방장: 랜덤 장애물 시작.</summary>
+        public void ServerSendHazard(int index, Vector4[] data)
+        {
+            if (IsServer)
+            {
+                _nm.ServerManager.Broadcast(new NetHazardMsg { Seq = _mapSeq, Index = index, Data = data }, true, Channel.Reliable);
+            }
         }
 
         private void OnRemoteConnectionState(NetworkConnection conn, RemoteConnectionStateArgs args)
@@ -434,7 +470,7 @@ namespace SushiRun.Runtime
             string name = string.IsNullOrEmpty(m.Name) ? "Player" : m.Name;
             _names[id] = name.Length > 24 ? name.Substring(0, 24) : name;
             BroadcastRoster(); // 순서가 같은 채널이라 명단이 맵보다 먼저 가요 (색·출발 자리를 먼저 알아야 해서)
-            _nm.ServerManager.Broadcast(conn, new NetMapMsg { Kind = _mapKind, Seq = _mapSeq }, true, Channel.Reliable);
+            _nm.ServerManager.Broadcast(conn, MapMsg(), true, Channel.Reliable);
             Debug.Log("[Net] 들어옴: " + _names[id] + " (#" + id + "), " + _order.Count + "명");
         }
 

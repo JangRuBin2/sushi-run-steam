@@ -16,6 +16,9 @@ namespace SushiRun.Runtime
         [Tooltip("내 상태를 보내는 횟수 (초당)")]
         public float SendRate = 20f;
 
+        [Tooltip("방장: 회전체 상태를 보내는 횟수 (초당)")]
+        public float LevelSendRate = 4f;
+
         public FeelPrototype Game;
 
         public NetSession Session { get; private set; }
@@ -31,6 +34,11 @@ namespace SushiRun.Runtime
         private Transform _puppetRoot;
         private float _sendTimer;
         private SushiCharacter _boundPlayer;
+        private Rotator[] _rotors = new Rotator[0];
+        private INetHazard[] _hazards = new INetHazard[0];
+        private readonly List<float> _rotorBuf = new List<float>();
+        private float _levelTimer;
+        private bool _clockSet;
         private AttackAbility _boundAttack;
 
         private string _notice = "";
@@ -65,6 +73,9 @@ namespace SushiRun.Runtime
             Session.StateReceived += OnState;
             Session.EventReceived += OnEvent;
             Session.HitReceived += OnHit;
+            Session.LevelReceived += OnLevel;
+            Session.HazardReceived += OnHazard;
+            NetHazards.Started += OnHazardStarted;
             SushiCharacter.RemoteHitRequested += OnRemoteHitRequested;
 
             var root = new GameObject("NetPuppets");
@@ -84,6 +95,8 @@ namespace SushiRun.Runtime
         private void OnDestroy()
         {
             SushiCharacter.RemoteHitRequested -= OnRemoteHitRequested;
+            NetHazards.Started -= OnHazardStarted;
+            NetClock.Reset();
             if (Game != null)
             {
                 Game.RunBuilt -= OnRunBuilt;
@@ -157,6 +170,8 @@ namespace SushiRun.Runtime
             _rosterNames = new string[0];
             _mySlot = -1;
             _mapSeq = 0;
+            _clockSet = false;
+            NetClock.Reset(); // 혼자 플레이: 내 시계로
             if (Game != null && Game.NoBots)
             {
                 Debug.Log("[Net] 연결 끝 → 혼자 플레이로 (" + Session.Status + ")");
@@ -238,6 +253,12 @@ namespace SushiRun.Runtime
                 return;
             }
             _mapSeq = m.Seq;
+            NetClock.Follower = !Session.IsServer;
+            if (!Session.IsServer)
+            {
+                UpdateClock(m.HostTime, true);
+            }
+            NetClock.LevelStart = m.StartTime; // 판 타이머·주기 장애물이 방장과 같은 순간부터
             Game.NoBots = true;
             Game.BuildFree((FeelPrototype.LevelKind)m.Kind);
             Debug.Log("[Net] 맵: " + (FeelPrototype.LevelKind)m.Kind);
@@ -285,6 +306,9 @@ namespace SushiRun.Runtime
 
         private void OnRunBuilt()
         {
+            PrototypeLevel level = Game != null ? Game.CurrentLevel : null;
+            _rotors = level != null ? level.GetComponentsInChildren<Rotator>(true) : new Rotator[0];
+            _hazards = level != null ? level.GetComponentsInChildren<INetHazard>(true) : new INetHazard[0];
             UnbindPlayer();
             _boundPlayer = Game != null ? Game.PlayerCharacter : null;
             if (_boundPlayer == null)
@@ -393,11 +417,108 @@ namespace SushiRun.Runtime
                 }
             }
 
+            if (Session.IsServer && _rotors.Length > 0)
+            {
+                _levelTimer -= Time.deltaTime;
+                if (_levelTimer <= 0f)
+                {
+                    _levelTimer = 1f / Mathf.Max(0.5f, LevelSendRate);
+                    SendLevelState();
+                }
+            }
+
             if (_quitAt > 0f && Time.unscaledTime >= _quitAt)
             {
                 Debug.Log("[Net] 자동 종료: 받은 상태 " + _statesReceived + "개, 원격 캐릭터 " + _puppets.Count + "명, 상태: " + Session.Status);
                 _quitAt = -1f;
                 Application.Quit();
+            }
+        }
+
+        // ───────────── 장애물 (방장 → 참가자) ─────────────
+
+        /// <summary>방장 시계 추정: 방장 시각 + 편도 지연 - 내 시각. 처음·크게 어긋나면 바로, 아니면 천천히.</summary>
+        private void UpdateClock(float hostTime, bool hard)
+        {
+            float sample = hostTime + Session.RttSeconds * 0.5f - Time.time;
+            if (!_clockSet || (hard && Mathf.Abs(sample - NetClock.Offset) > 0.25f))
+            {
+                NetClock.Offset = sample;
+                _clockSet = true;
+                return;
+            }
+            NetClock.Offset = Mathf.Lerp(NetClock.Offset, sample, 0.1f);
+        }
+
+        private void SendLevelState()
+        {
+            _rotorBuf.Clear();
+            for (int i = 0; i < _rotors.Length; i++)
+            {
+                if (_rotors[i] != null)
+                {
+                    _rotors[i].NetWrite(_rotorBuf);
+                }
+                else
+                {
+                    for (int k = 0; k < Rotator.NetFloats; k++)
+                    {
+                        _rotorBuf.Add(0f);
+                    }
+                }
+            }
+            Session.ServerSendLevel(_rotorBuf.ToArray());
+        }
+
+        private void OnLevel(NetLevelMsg m)
+        {
+            if (Session.IsServer || m.Seq != _mapSeq)
+            {
+                return; // 방장 자신 · 다른 맵 것
+            }
+            UpdateClock(m.HostTime, false);
+            float[] d = m.Rotors;
+            if (d == null || d.Length != _rotors.Length * Rotator.NetFloats)
+            {
+                return; // 맵 구성이 다름 (버전이 다른 빌드?)
+            }
+            float latency = Mathf.Clamp(NetClock.Now - m.HostTime, 0f, 0.5f);
+            for (int i = 0; i < _rotors.Length; i++)
+            {
+                if (_rotors[i] == null)
+                {
+                    continue;
+                }
+                int o = i * Rotator.NetFloats;
+                var rot = new Quaternion(d[o], d[o + 1], d[o + 2], d[o + 3]);
+                _rotors[i].NetApply(rot, d[o + 4], d[o + 5], latency);
+            }
+        }
+
+        private void OnHazardStarted(INetHazard hazard, Vector4[] data)
+        {
+            if (!Session.IsServer)
+            {
+                return;
+            }
+            int index = System.Array.IndexOf(_hazards, hazard);
+            if (index >= 0)
+            {
+                Session.ServerSendHazard(index, data);
+            }
+        }
+
+        private void OnHazard(NetHazardMsg m)
+        {
+            if (Session.IsServer || m.Seq != _mapSeq || m.Index < 0 || m.Index >= _hazards.Length)
+            {
+                return;
+            }
+            INetHazard h = _hazards[m.Index];
+            var mb = h as MonoBehaviour;
+            if (mb != null && mb.isActiveAndEnabled)
+            {
+                h.NetStart(m.Data);
             }
         }
 
