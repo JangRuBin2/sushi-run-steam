@@ -50,7 +50,7 @@ namespace SushiRun.Runtime
         private float _friendRefreshAt;
         private float _quitAt = -1f;
         private int _statesReceived;
-        private GUIStyle _style;
+        private Vector2 _panelScroll;
         private GUIStyle _nameStyle;
 
         // 자리별 색: 0 = 방장(계란), 그다음은 봇 색 순서
@@ -425,20 +425,21 @@ namespace SushiRun.Runtime
             SendMyEvent(EventAttack, Vector3.zero, hits);
         }
 
+        /// <summary>패널 열기/닫기 — N 키·Esc는 FeelPrototype이 처리해요 (다른 창과 겹치지 않게).</summary>
+        public void SetPanel(bool open)
+        {
+            PanelOpen = open;
+            if (open)
+            {
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+                _friendRefreshAt = 0f;
+                _panelScroll = Vector2.zero;
+            }
+        }
+
         private void Update()
         {
-            Keyboard kb = Keyboard.current;
-            if (kb != null && kb.nKey.wasPressedThisFrame)
-            {
-                PanelOpen = !PanelOpen;
-                if (PanelOpen)
-                {
-                    Cursor.lockState = CursorLockMode.None;
-                    Cursor.visible = true;
-                    _friendRefreshAt = 0f;
-                }
-            }
-
             if (PanelOpen && !Online && Time.unscaledTime >= _friendRefreshAt)
             {
                 _friendRooms = Session.FindFriendRooms();
@@ -648,36 +649,28 @@ namespace SushiRun.Runtime
 
         // ───────────── 화면 (시제품 OnGUI) ─────────────
 
-        private void EnsureStyles()
-        {
-            if (_style != null)
-            {
-                return;
-            }
-            _style = new GUIStyle(GUI.skin.label) { fontSize = 14, richText = true, wordWrap = true };
-            _style.normal.textColor = Color.white;
-            _nameStyle = new GUIStyle(GUI.skin.label) { fontSize = 14, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
-            _nameStyle.normal.textColor = Color.white;
-        }
-
         private void OnGUI()
         {
-            EnsureStyles();
+            UiKit.Ensure();
+            if (_nameStyle == null)
+            {
+                _nameStyle = new GUIStyle(UiKit.Center) { fontSize = 16, wordWrap = false };
+            }
+            Vector2 size = UiKit.BeginScaled();
             float scale = GameSettings.GuiScale();
-            GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(scale, scale, 1f));
-            float w = Screen.width / scale;
-            float h = Screen.height / scale;
+            float w = size.x;
+            float h = size.y;
 
             DrawNames(scale);
 
             if (Time.unscaledTime < _noticeUntil && !string.IsNullOrEmpty(_notice))
             {
-                GUI.Label(new Rect(w * 0.5f - 250f, h - 90f, 500f, 30f), "<b>" + _notice + "</b>", new GUIStyle(_style) { alignment = TextAnchor.MiddleCenter });
+                UiKit.PillLabel(new Rect(w * 0.5f - 300f, h - 150f, 600f, 40f), _notice);
             }
 
             if (Online && !PanelOpen)
             {
-                GUI.Label(new Rect(w - 330f, 12f, 320f, 24f), string.Format("친구와 플레이 {0}명 · {1} · N 패널", _rosterIds.Length, Session.IsServer ? "방장" : "참가"), _style);
+                UiKit.PillLabel(new Rect(w - 372f, 12f, 360f, 38f), string.Format("친구와 플레이 {0}명 · {1} · N 패널", _rosterIds.Length, Session.IsServer ? "방장" : "참가"));
             }
 
             if (PanelOpen)
@@ -706,22 +699,24 @@ namespace SushiRun.Runtime
                 }
                 float x = sp.x / scale;
                 float y = (Screen.height - sp.y) / scale;
-                GUI.Label(new Rect(x - 80f, y - 12f, 160f, 24f), p.DisplayName, _nameStyle);
+                UiKit.ShadowLabel(new Rect(x - 100f, y - 14f, 200f, 28f), p.DisplayName, _nameStyle);
             }
         }
 
         private void DrawPanel(float w, float h)
         {
-            float pw = Mathf.Min(420f, w - 24f);
-            GUILayout.BeginArea(new Rect(w * 0.5f - pw * 0.5f, 60f, pw, h - 120f), GUI.skin.box);
-            GUILayout.Label("<b>친구와 플레이</b> (N 닫기)", _style);
-            GUILayout.Label("상태: " + Session.Status + (SteamSession.Online ? " · 스팀: " + SteamSession.PersonaName : " · 스팀 꺼짐"), _style);
-            GUILayout.Space(6f);
+            float pw = Mathf.Min(560f, w - 16f);
+            GUILayout.BeginArea(new Rect((w - pw) * 0.5f, 8f, pw, h - 16f), UiKit.Panel);
+            GUILayout.Label("친구와 플레이", UiKit.Title);
+            GUILayout.Label("상태: " + Session.Status, UiKit.Body);
+            GUILayout.Label(SteamSession.Online ? "스팀: " + SteamSession.PersonaName : "<color=#FF8C73>스팀 꺼짐</color> — 스팀을 켠 뒤 게임을 다시 실행하세요", UiKit.Sub);
+            _panelScroll = GUILayout.BeginScrollView(_panelScroll, false, false);
 
             if (!Online)
             {
+                GUILayout.Label("스팀 친구와", UiKit.Section);
                 GUI.enabled = SteamSession.Online;
-                if (GUILayout.Button("스팀 방 만들기 (친구 초대)", GUILayout.Height(32f)))
+                if (GUILayout.Button("스팀 방 만들기 (친구 초대)", UiKit.Primary))
                 {
                     if (BeginOnline())
                     {
@@ -730,15 +725,14 @@ namespace SushiRun.Runtime
                 }
                 GUI.enabled = true;
 
-                GUILayout.Space(4f);
-                GUILayout.Label("지금 방을 연 스팀 친구:", _style);
+                GUILayout.Label("지금 방을 연 스팀 친구", UiKit.Body);
                 if (_friendRooms.Count == 0)
                 {
-                    GUILayout.Label(SteamSession.Online ? "  (없음 — 친구가 방을 만들면 여기에 보여요)" : "  (스팀을 켜고 게임을 다시 실행하세요)", _style);
+                    GUILayout.Label(SteamSession.Online ? "없음 — 친구가 방을 만들면 여기에 보여요" : "스팀이 꺼져 있어서 볼 수 없어요", UiKit.Sub);
                 }
                 foreach (NetSession.FriendRoom room in _friendRooms)
                 {
-                    if (GUILayout.Button(room.Name + " 방에 참가"))
+                    if (GUILayout.Button(room.Name + " 방에 참가", UiKit.Button))
                     {
                         if (BeginOnline())
                         {
@@ -747,28 +741,28 @@ namespace SushiRun.Runtime
                     }
                 }
 
-                GUILayout.Space(10f);
-                GUILayout.Label("<b>테스트용 (스팀 없이, 같은 PC·같은 공유기)</b>", _style);
+                GUILayout.Label("테스트용 (스팀 없이, 같은 PC·같은 공유기)", UiKit.Section);
                 GUILayout.BeginHorizontal();
-                GUILayout.Label("주소", _style, GUILayout.Width(40f));
-                _address = GUILayout.TextField(_address, GUILayout.Width(170f));
-                GUILayout.Label("포트", _style, GUILayout.Width(40f));
-                _portText = GUILayout.TextField(_portText, GUILayout.Width(70f));
+                GUILayout.Label("주소", UiKit.Body, GUILayout.Width(50f));
+                _address = GUILayout.TextField(_address, UiKit.Field, GUILayout.Width(200f));
+                GUILayout.Label("포트", UiKit.Body, GUILayout.Width(50f));
+                _portText = GUILayout.TextField(_portText, UiKit.Field, GUILayout.Width(90f));
                 GUILayout.EndHorizontal();
+                GUILayout.Label("입력칸에 글씨를 치는 동안은 게임 단축키가 꺼져요 (Esc로 입력 끝내기).", UiKit.Sub);
                 GUILayout.BeginHorizontal();
                 ushort port;
                 if (!ushort.TryParse(_portText, out port))
                 {
                     port = NetSession.DefaultPort;
                 }
-                if (GUILayout.Button("로컬 방 만들기"))
+                if (GUILayout.Button("로컬 방 만들기", UiKit.Button))
                 {
                     if (BeginOnline())
                     {
                         Session.HostLocal((byte)Game.CurrentKind, port);
                     }
                 }
-                if (GUILayout.Button("로컬 접속"))
+                if (GUILayout.Button("로컬 접속", UiKit.Button))
                 {
                     if (BeginOnline())
                     {
@@ -779,32 +773,41 @@ namespace SushiRun.Runtime
             }
             else
             {
-                GUILayout.Label(Session.IsServer ? "방장: 숫자·F 키로 맵을 바꾸면 모두 같이 바뀌어요" : "맵은 방장이 골라요", _style);
-                GUILayout.Label("<b>방 사람 (" + _rosterIds.Length + "/" + NetSession.MaxPlayers + ")</b>", _style);
+                GUILayout.Label(Session.IsServer ? "방장: 숫자·F 키로 맵을 바꾸면 모두 같이 바뀌어요 (H 도움말에 맵 목록)" : "맵은 방장이 골라요", UiKit.Sub);
+                GUILayout.Label("방 사람 (" + _rosterIds.Length + "/" + NetSession.MaxPlayers + ")", UiKit.Section);
                 for (int i = 0; i < _rosterIds.Length; i++)
                 {
                     string name = i < _rosterNames.Length ? _rosterNames[i] : "?";
                     string tag = i == 0 ? " (방장)" : "";
-                    string me = _rosterIds[i] == Session.LocalId ? " ← 나" : "";
+                    string me = _rosterIds[i] == Session.LocalId ? "  <color=#FFBD4D>← 나</color>" : "";
                     NetPuppet p;
                     string lag = "";
                     if (_puppets.TryGetValue(_rosterIds[i], out p) && p != null && p.SinceLast > 1f)
                     {
-                        lag = " · 응답 없음";
+                        lag = "  <color=#FF8C73>응답 없음</color>";
                     }
-                    GUILayout.Label("  " + (i + 1) + ". " + name + tag + me + lag, _style);
+                    GUILayout.Label((i + 1) + ". " + name + tag + me + lag, UiKit.Body);
                 }
                 GUILayout.Space(6f);
-                if (Session.HasSteamLobby && GUILayout.Button("친구 초대 (스팀 오버레이)", GUILayout.Height(28f)))
+                if (Session.HasSteamLobby && GUILayout.Button("친구 초대 (스팀 오버레이)", UiKit.Primary))
                 {
                     Session.InviteFriends();
                 }
-                if (GUILayout.Button("방 나가기", GUILayout.Height(28f)))
+                if (GUILayout.Button("방 나가기", UiKit.Button))
                 {
                     Session.Leave();
                     OnDisconnected();
                 }
             }
+            GUILayout.EndScrollView();
+            GUILayout.Space(6f);
+            GUILayout.BeginHorizontal();
+            GUILayout.FlexibleSpace();
+            if (GUILayout.Button("닫기  (N · Esc)", UiKit.Button, GUILayout.MinWidth(180f)))
+            {
+                SetPanel(false);
+            }
+            GUILayout.EndHorizontal();
             GUILayout.EndArea();
         }
     }

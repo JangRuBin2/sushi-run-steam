@@ -37,6 +37,30 @@ namespace SushiRun.Runtime
             return s_lit;
         }
 
+        /// <summary>빛을 안 받는 그림 재질 (배경 그림용, 새로 만듦 — 쓴 쪽이 Destroy).
+        /// 빌드에서 셰이더가 빠져도 null 재질을 만들지 않아요 (URP Unlit → Unlit/Texture → Lit 순서).</summary>
+        public static Material UnlitTexture(Texture tex, string name)
+        {
+            Shader sh = Shader.Find("Universal Render Pipeline/Unlit");
+            if (sh == null)
+            {
+                sh = Shader.Find("Unlit/Texture");
+            }
+            if (sh == null)
+            {
+                Debug.LogWarning("[SushiRun] Unlit 셰이더가 빌드에 없어요 — Lit으로 대신 그려요 (IncludeRuntimeShaders 확인)");
+                sh = LitShader();
+            }
+            var m = new Material(sh);
+            m.name = name;
+            if (m.HasProperty("_BaseMap"))
+            {
+                m.SetTexture("_BaseMap", tex);
+            }
+            m.mainTexture = tex;
+            return m;
+        }
+
         /// <summary>불투명 재질 (공유). smoothness 0~1 — 토핑 0.75처럼 반짝, 밥 0.35.</summary>
         public static Material Opaque(Color color, float smoothness)
         {

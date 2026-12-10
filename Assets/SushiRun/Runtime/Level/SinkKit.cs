@@ -108,14 +108,7 @@ namespace SushiRun.Runtime
             {
                 return null;
             }
-            Shader unlit = Shader.Find("Universal Render Pipeline/Unlit");
-            var m = new Material(unlit != null ? unlit : Shader.Find("Unlit/Texture"));
-            m.name = "Backdrop_" + t.name;
-            if (m.HasProperty("_BaseMap"))
-            {
-                m.SetTexture("_BaseMap", t);
-            }
-            m.mainTexture = t;
+            Material m = ProtoMaterials.UnlitTexture(t, "Backdrop_" + t.name);
             owned.Add(m);
             return m;
         }
@@ -347,14 +340,7 @@ namespace SushiRun.Runtime
             var backdropTex = Resources.Load<Texture2D>("Sink/kitchen_backdrop");
             if (backdropTex != null)
             {
-                Shader unlit = Shader.Find("Universal Render Pipeline/Unlit");
-                var backdrop = new Material(unlit != null ? unlit : Shader.Find("Unlit/Texture"));
-                backdrop.name = "Sink_Backdrop";
-                if (backdrop.HasProperty("_BaseMap"))
-                {
-                    backdrop.SetTexture("_BaseMap", backdropTex);
-                }
-                backdrop.mainTexture = backdropTex;
+                Material backdrop = ProtoMaterials.UnlitTexture(backdropTex, "Sink_Backdrop");
                 owned.Add(backdrop);
                 // 정면 + 양옆 (옆은 같은 그림을 돌려 세움 — 빈 하늘이 안 보이게)
                 ProtoMaterials.VisualPart(root, "Backdrop", PrimitiveType.Quad, new Vector3(0f, rimY + 50f, wallZ + 8f), new Vector3(280f, 158f, 1f), Quaternion.identity, backdrop, false);
