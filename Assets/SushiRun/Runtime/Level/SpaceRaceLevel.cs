@@ -189,14 +189,7 @@ namespace SushiRun.Runtime
             {
                 return;
             }
-            Shader unlit = Shader.Find("Universal Render Pipeline/Unlit");
-            var m = new Material(unlit != null ? unlit : Shader.Find("Unlit/Texture"));
-            m.name = "Space_Backdrop";
-            if (m.HasProperty("_BaseMap"))
-            {
-                m.SetTexture("_BaseMap", tex);
-            }
-            m.mainTexture = tex;
+            Material m = ProtoMaterials.UnlitTexture(tex, "Space_Backdrop");
             _owned.Add(m);
             const float d = 210f;
             Vector3 c = new Vector3(0f, 20f, 65f);

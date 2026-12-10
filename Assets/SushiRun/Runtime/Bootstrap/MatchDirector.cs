@@ -49,8 +49,6 @@ namespace SushiRun.Runtime
         private float _stateUntil;
         private string _banner = "";
         private float _bannerUntil;
-        private GUIStyle _big;
-        private GUIStyle _box;
 
         public bool Active => _state == State.Playing || _state == State.Between;
 
@@ -251,23 +249,22 @@ namespace SushiRun.Runtime
             {
                 return;
             }
-            if (_big == null)
+            // 설정·친구와 플레이·도움말이 열려 있으면 그 창이 화면을 덮어요
+            FeelPrototype.Menu open = Game != null ? Game.OpenMenu : FeelPrototype.Menu.None;
+            if (open == FeelPrototype.Menu.Settings || open == FeelPrototype.Menu.Net || open == FeelPrototype.Menu.Help)
             {
-                _big = new GUIStyle(GUI.skin.label) { fontSize = 34, alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
-                _big.normal.textColor = Color.white;
-                _box = new GUIStyle(GUI.skin.box) { fontSize = 16, alignment = TextAnchor.MiddleCenter };
+                return;
             }
+            UiKit.Ensure();
+            Vector2 size = UiKit.BeginScaled();
+            float w = size.x;
+            float h = size.y;
             string info = _state == State.Over ? "한 판 끝"
-                : string.Format("한 판 · 라운드 {0}/{1} · 통과 {2}명 · 남은 {3}명", _round, _roundCount, _qualify, _level != null ? _level.InCount : 0);
-            GUI.Box(new Rect(Screen.width * 0.5f - 230f, 8f, 460f, 30f), info, _box);
+                : string.Format("라운드 {0}/{1}  ·  통과 {2}명  ·  남은 {3}명", _round, _roundCount, _qualify, _level != null ? _level.InCount : 0);
+            UiKit.PillLabel(new Rect(w * 0.5f - 230f, 12f, 460f, 40f), info);
             if (Time.time < _bannerUntil && !string.IsNullOrEmpty(_banner))
             {
-                var r = new Rect(0f, Screen.height * 0.22f, Screen.width, 120f);
-                Color c = _big.normal.textColor;
-                _big.normal.textColor = new Color(0f, 0f, 0f, 0.6f);
-                GUI.Label(new Rect(r.x + 2f, r.y + 2f, r.width, r.height), _banner, _big);
-                _big.normal.textColor = c;
-                GUI.Label(r, _banner, _big);
+                UiKit.ShadowLabel(new Rect(0f, h * 0.20f, w, 140f), _banner, UiKit.Big);
             }
         }
 

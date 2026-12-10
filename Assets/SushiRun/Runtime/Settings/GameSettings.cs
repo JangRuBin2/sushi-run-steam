@@ -87,7 +87,7 @@ namespace SushiRun.Runtime
             ScreenMode = Screen.fullScreenMode;
             Width = Screen.fullScreen ? Screen.currentResolution.width : Screen.width;
             Height = Screen.fullScreen ? Screen.currentResolution.height : Screen.height;
-            VSync = QualitySettings.vSyncCount > 0;
+            VSync = true; // 기본은 켜짐 — 꺼져 있으면 메뉴에서도 수천 FPS로 돌아 노트북이 뜨거워져요
             FpsLimit = Application.targetFrameRate > 0 ? Application.targetFrameRate : 0;
             UniversalRenderPipelineAsset src = SourceAsset();
             if (src != null)
@@ -125,6 +125,13 @@ namespace SushiRun.Runtime
             Width = Mathf.Max(MinWidth, Width);
             Height = Mathf.Max(MinHeight, Height);
             s_loaded = true;
+        }
+
+        /// <summary>저장할 값 전체를 한 줄로 (바뀌었는지 비교용 — 설정 화면이 자동 저장할 때 써요).</summary>
+        public static string Signature()
+        {
+            return string.Join("|", (int)ScreenMode, Width, Height, VSync, FpsLimit, RenderScale, Msaa, ShadowDistance, Fov,
+                MouseSensitivity, PadSensitivity, InvertY, MasterVolume, UiScale);
         }
 
         public static void Save()

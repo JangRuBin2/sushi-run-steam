@@ -20,7 +20,6 @@ namespace SushiRun.Runtime
         private string _notice;
         private float _noticeUntil;
         private int _captureFrame = -1;
-        private GUIStyle _style;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void AutoCreate()
@@ -96,16 +95,9 @@ namespace SushiRun.Runtime
             {
                 return;
             }
-            if (_style == null)
-            {
-                _style = new GUIStyle(GUI.skin.box) { fontSize = 15, alignment = TextAnchor.MiddleCenter };
-                _style.normal.textColor = Color.white;
-            }
-            float scale = GameSettings.GuiScale();
-            GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(scale, scale, 1f));
-            float w = Screen.width / scale;
-            float h = Screen.height / scale;
-            GUI.Label(new Rect((w - 380f) * 0.5f, h - 60f, 380f, 32f), _notice, _style);
+            UiKit.Ensure();
+            Vector2 size = UiKit.BeginScaled();
+            UiKit.PillLabel(new Rect((size.x - 520f) * 0.5f, size.y - 104f, 520f, 40f), _notice);
         }
     }
 }
