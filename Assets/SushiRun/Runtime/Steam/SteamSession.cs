@@ -50,6 +50,14 @@ namespace SushiRun.Runtime
                     Debug.LogWarning("[Steam] Steamworks.NET 바이너리가 이 플랫폼과 맞지 않아요. 스팀 없이 진행해요.");
                     return;
                 }
+#if UNITY_STANDALONE_OSX
+                // Mac: Finder로 실행하면 작업 폴더가 앱 밖이라 steam_appid.txt를 못 찾아요.
+                // 스팀 API는 환경 변수 SteamAppId도 읽어서, 스팀이 실행한 게 아니면 여기서 넣어요 (개발용 480).
+                if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SteamAppId")))
+                {
+                    Environment.SetEnvironmentVariable("SteamAppId", AppId.ToString());
+                }
+#endif
                 Online = SteamAPI.Init();
             }
             catch (DllNotFoundException e)
