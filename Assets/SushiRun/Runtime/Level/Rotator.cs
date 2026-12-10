@@ -5,7 +5,7 @@ using UnityEngine;
 namespace SushiRun.Runtime
 {
     [DisallowMultipleComponent]
-    public sealed class Rotator : MonoBehaviour, IPlatformMotion
+    public sealed class Rotator : MonoBehaviour, IPlatformMotion, INetContinuous
     {
         [Tooltip("돌리는 축 (로컬)")]
         public Vector3 LocalAxis = Vector3.up;
@@ -46,6 +46,7 @@ namespace SushiRun.Runtime
         }
 
         private float _holdUntil = -1f;
+        private float _netCorrectionDeg; // 친구와 플레이: 방장 각도와의 차이 (조금씩 따라잡아요)
 
         /// <summary>seconds 동안 멈춰 있어요 (속도·가속도 그대로, 회전만 멈춤).</summary>
         public void Hold(float seconds)
@@ -67,8 +68,18 @@ namespace SushiRun.Runtime
 
         private void FixedUpdate()
         {
+            float fix = 0f;
+            if (_netCorrectionDeg != 0f)
+            {
+                fix = Mathf.Abs(_netCorrectionDeg) < 0.05f ? _netCorrectionDeg : _netCorrectionDeg * 0.15f;
+                _netCorrectionDeg -= fix;
+            }
             if (IsHolding)
             {
+                if (fix != 0f)
+                {
+                    _rb.MoveRotation(_rb.rotation * Quaternion.AngleAxis(fix, LocalAxis));
+                }
                 return;
             }
             float dt = Time.fixedDeltaTime;
@@ -78,8 +89,59 @@ namespace SushiRun.Runtime
                 float mag = Mathf.Min(Mathf.Abs(SpeedDeg) + AccelerationDeg * dt, MaxSpeedDeg);
                 SpeedDeg = sign * Mathf.Max(0f, mag);
             }
-            Quaternion step = Quaternion.AngleAxis(SpeedDeg * dt, LocalAxis);
+            Quaternion step = Quaternion.AngleAxis(SpeedDeg * dt + fix, LocalAxis);
             _rb.MoveRotation(_rb.rotation * step);
+        }
+
+        // ───────────── 친구와 플레이 (방장 → 참가자) ─────────────
+
+        /// <summary>방장: 지금 상태 6개 (회전 xyzw, 속도, 남은 멈춤 초).</summary>
+        public void NetWrite(System.Collections.Generic.List<float> buf)
+        {
+            Quaternion r = _rb != null ? _rb.rotation : transform.rotation;
+            buf.Add(r.x);
+            buf.Add(r.y);
+            buf.Add(r.z);
+            buf.Add(r.w);
+            buf.Add(SpeedDeg);
+            buf.Add(Mathf.Max(0f, _holdUntil - Time.time));
+        }
+
+        public int NetFloats => 6;
+
+        public void NetRead(float[] d, int o, float latency)
+        {
+            NetApply(new Quaternion(d[o], d[o + 1], d[o + 2], d[o + 3]), d[o + 4], d[o + 5], latency);
+        }
+
+        /// <summary>참가자: 방장 상태(latency초 전)에 맞춰요. 많이 어긋나면 바로, 조금이면 몇 틱에 걸쳐.</summary>
+        public void NetApply(Quaternion hostRot, float speedDeg, float holdLeft, float latency)
+        {
+            if (_rb == null)
+            {
+                return;
+            }
+            SpeedDeg = speedDeg;
+            float spin = Mathf.Max(0f, latency - holdLeft); // 받는 사이 방장 쪽이 더 돈 만큼
+            _holdUntil = holdLeft > latency ? Time.time + (holdLeft - latency) : -1f;
+            Quaternion predicted = hostRot * Quaternion.AngleAxis(speedDeg * spin, LocalAxis);
+            Quaternion delta = Quaternion.Inverse(_rb.rotation) * predicted;
+            float ang;
+            Vector3 axis;
+            delta.ToAngleAxis(out ang, out axis);
+            if (ang > 180f)
+            {
+                ang -= 360f;
+            }
+            if (Mathf.Abs(ang) > 25f)
+            {
+                _netCorrectionDeg = 0f;
+                _rb.rotation = predicted; // 순간이동 (늦게 들어옴·판 다시 시작)
+                transform.rotation = predicted;
+                return;
+            }
+            float sign = Vector3.Dot(axis, LocalAxis) >= 0f ? 1f : -1f;
+            _netCorrectionDeg = ang * sign;
         }
 
         public Vector3 WorldAngularVelocity

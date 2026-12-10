@@ -36,7 +36,7 @@ namespace SushiRun.Runtime
         public Renderer Nozzle;
         public Material SteamMat;
 
-        public bool Blowing => _blowUntil > Time.time;
+        public bool Blowing => _blowUntil > NetClock.Now;
 
         private float _next;
         private float _blowUntil = -1f;
@@ -47,6 +47,13 @@ namespace SushiRun.Runtime
         private void Start()
         {
             ResetCycle();
+            // 친구와 플레이: 방장이 맵을 만든 시각 기준 주기로 (늦게 들어와도 같은 박자). 혼자면 지금 = 기존과 같음
+            _next = NetClock.StartOrNow + FirstDelay;
+            float now0 = NetClock.Now;
+            while (_next < now0 && Interval > 0.1f)
+            {
+                _next += Interval;
+            }
             if (Nozzle != null && Nozzle.sharedMaterial != null && Nozzle.sharedMaterial.HasProperty("_BaseColor"))
             {
                 Nozzle.material = new Material(Nozzle.sharedMaterial); // 달아오르는 색은 이 증기구만
@@ -56,7 +63,7 @@ namespace SushiRun.Runtime
 
         public void ResetCycle()
         {
-            _next = Time.time + FirstDelay;
+            _next = NetClock.Now + FirstDelay;
             _blowUntil = -1f;
             if (_steam != null)
             {
@@ -66,7 +73,7 @@ namespace SushiRun.Runtime
 
         private void Update()
         {
-            float now = Time.time;
+            float now = NetClock.Now;
             Vector3 dir = Direction;
             dir.y = 0f;
             dir.Normalize();
@@ -81,7 +88,12 @@ namespace SushiRun.Runtime
 
             if (now >= _next)
             {
-                _next = now + Interval;
+                // 박자를 쌓아 가요 (PC마다 프레임이 달라도 같은 순간에 뿜게)
+                _next += Interval;
+                if (_next <= now)
+                {
+                    _next = now + Interval;
+                }
                 _blowUntil = now + BlastSeconds;
                 ShowSteam(dir, true);
             }

@@ -89,6 +89,37 @@ namespace SushiRun.Runtime
             return sb;
         }
 
+        /// <summary>보드를 떼고 몸·머리 위 토핑을 원래대로 (친구 캐릭터는 맵이 바뀌어도 남아서).</summary>
+        public static void Detach(SushiCharacter ch)
+        {
+            SurfBoard sb = ch != null ? ch.GetComponent<SurfBoard>() : null;
+            if (sb == null)
+            {
+                return;
+            }
+            if (ch.Visual != null)
+            {
+                ch.Visual.SetParent(ch.transform, false);
+                Transform topping = ch.Visual.Find("Topping");
+                if (topping != null)
+                {
+                    foreach (Renderer r in topping.GetComponentsInChildren<Renderer>(true))
+                    {
+                        r.enabled = true;
+                    }
+                }
+            }
+            if (sb._board != null)
+            {
+                Destroy(sb._board.gameObject);
+            }
+            if (sb._lift != null)
+            {
+                Destroy(sb._lift.gameObject);
+            }
+            Destroy(sb);
+        }
+
         private void LateUpdate()
         {
             if (_board == null || _ch == null)

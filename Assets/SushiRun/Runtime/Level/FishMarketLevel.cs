@@ -26,7 +26,7 @@ namespace SushiRun.Runtime
 
         public override bool FallEliminates => true;
 
-        public override float RoundTimeLeft => Mathf.Max(0f, RoundSeconds - (Time.time - _roundStart));
+        public override float RoundTimeLeft => Mathf.Max(0f, RoundSeconds - (NetClock.Now - _roundStart));
 
         public override void Build()
         {
@@ -99,7 +99,7 @@ namespace SushiRun.Runtime
 
             Decor(root, crate);
             BotPath.Clear();
-            _roundStart = Time.time;
+            _roundStart = NetClock.StartOrNow; // 친구와 플레이: 방장이 맵을 만든 시각 (혼자면 지금)
         }
 
         /// <summary>떠 있는 생선 상자·부표, 가판대 천막 (장식).</summary>
@@ -151,20 +151,20 @@ namespace SushiRun.Runtime
             {
                 return; // 한 판 흐름: 시간이 다 되면 MatchDirector가 라운드를 끝내요 (여기서 판을 다시 시작하지 않음)
             }
-            float now = Time.time;
+            float now = NetClock.Now; // 판 박자는 방장 시계
             if (_clearedUntil < 0f && now - _roundStart >= RoundSeconds)
             {
-                _clearedUntil = now + 3f;
+                _clearedUntil = _roundStart + RoundSeconds + 3f;
             }
             else if (_clearedUntil >= 0f && now >= _clearedUntil)
             {
+                _roundStart = _clearedUntil;
                 _clearedUntil = -1f;
-                _roundStart = now;
                 for (int i = 0; i < Runners.Count; i++)
                 {
                     if (Runners[i].RespawnAt < 0f)
                     {
-                        Runners[i].StartTime = now;
+                        Runners[i].StartTime = Time.time; // 생존 시간은 내 시계 (PrototypeLevel과 같게)
                     }
                 }
                 if (_fish != null)
@@ -217,7 +217,7 @@ namespace SushiRun.Runtime
         {
             Runner r = Find(player);
             float survive = r != null && r.RespawnAt < 0f ? Time.time - r.StartTime : 0f;
-            float left = Mathf.Max(0f, RoundSeconds - (Time.time - _roundStart));
+            float left = Mathf.Max(0f, RoundSeconds - (NetClock.Now - _roundStart));
             string best = _bestSurvive >= 0f ? string.Format(" · 최고 {0:0.0}초", _bestSurvive) : "";
             return string.Format("{0}\n남은 시간 {1:00}초 · 버틴 시간 {2:0.0}초{3}\n얼음 위 {4}/{5}", Title, left, survive, best, AliveCount(), Runners.Count);
         }

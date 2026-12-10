@@ -114,12 +114,31 @@ namespace SushiRun.Runtime
                     continue;
                 }
                 Vec3 knock = AttackLogic.KnockFor(ToVec(center), ToVec(look), ToVec(target.Center), Config);
-                target.Knock(new Vector3(knock.X, knock.Y, knock.Z), Config.Stun);
+                Vector3 knockVel = new Vector3(knock.X, knock.Y, knock.Z);
+                if (target.IsRemote)
+                {
+                    target.RequestRemoteHit(knockVel, Config.Stun); // 다른 사람 캐릭터: 주인 PC가 넘어뜨려요
+                }
+                else
+                {
+                    target.Knock(knockVel, Config.Stun);
+                }
             }
 
             AttackBurstFx.Spawn(_ch.transform.position + Vector3.up * 0.35f, Config.Radius);
             Attacked?.Invoke(hits.Count);
             return true;
+        }
+
+        /// <summary>원격 캐릭터의 공격 연출만 (판정은 공격한 사람 PC에서 이미 끝났어요).</summary>
+        public void PlayRemoteAttack(int hits)
+        {
+            if (_ch == null || !_ch.IsRemote || _ch.IsDespawned)
+            {
+                return;
+            }
+            AttackBurstFx.Spawn(_ch.transform.position + Vector3.up * 0.35f, Config.Radius);
+            Attacked?.Invoke(hits);
         }
 
         private static SushiCharacter FindById(int id)

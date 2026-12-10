@@ -42,7 +42,7 @@ namespace SushiRun.Runtime
         private void FixedUpdate()
         {
             float period = Mathf.Max(0.1f, Period);
-            float t = Mathf.Repeat(Time.fixedTime / period + Phase, 1f);
+            float t = Mathf.Repeat(NetClock.FixedNow / period + Phase, 1f);
             Vector3 pos = _origin + Travel * t;
             if (t < _lastT)
             {

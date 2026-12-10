@@ -6,7 +6,7 @@ using UnityEngine;
 namespace SushiRun.Runtime
 {
     [DisallowMultipleComponent]
-    public sealed class EruptionField : MonoBehaviour
+    public sealed class EruptionField : MonoBehaviour, INetHazard
     {
         [Tooltip("끓어오를 원의 가운데 (월드, 바닥 높이)")]
         public Vector3 Center;
@@ -34,7 +34,7 @@ namespace SushiRun.Runtime
         public Material BlastMat;
 
         /// <summary>다음 끓어오름까지 남은 초 (화면 글씨용).</summary>
-        public float NextIn => Mathf.Max(0f, _next - Time.time);
+        public float NextIn => Mathf.Max(0f, _next - NetClock.Now);
 
         private sealed class Spot
         {
@@ -51,26 +51,31 @@ namespace SushiRun.Runtime
 
         private void Start()
         {
-            _next = Time.time + 3f;
+            _next = NetClock.Now + 3f;
         }
 
         /// <summary>판을 다시 시작할 때 (지금 끓는 것 지우고 처음 간격부터).</summary>
         public void ResetCycle()
         {
             Clear();
-            _next = Time.time + 3f;
+            _next = NetClock.Now + 3f;
         }
 
         private void Update()
         {
-            float now = Time.time;
-            if (now >= _next)
+            float now = NetClock.Now; // 친구와 플레이: 방장 시계
+            if (NetHazards.SelfTrigger && now >= _next)
             {
                 _next = now + Interval;
-                for (int i = 0; i < Count; i++)
+                var points = new Vector4[Mathf.Max(0, Count)];
+                for (int i = 0; i < points.Length; i++)
                 {
-                    Spawn(now);
+                    Vector2 r = Random.insideUnitCircle * AreaRadius;
+                    Vector3 pos = Center + new Vector3(r.x, 0f, r.y);
+                    Spawn(now, pos);
+                    points[i] = pos;
                 }
+                NetHazards.Report(this, points); // 참가자에게 같은 자리로
             }
             for (int i = _spots.Count - 1; i >= 0; i--)
             {
@@ -108,10 +113,24 @@ namespace SushiRun.Runtime
             }
         }
 
-        private void Spawn(float now)
+        /// <summary>참가자 PC: 방장이 고른 자리들에서 끓어올라요.</summary>
+        public void NetStart(Vector4[] data)
         {
-            Vector2 r = Random.insideUnitCircle * AreaRadius;
-            var s = new Spot { Pos = Center + new Vector3(r.x, 0f, r.y), BlastAt = now + Warning };
+            if (data == null)
+            {
+                return;
+            }
+            float now = NetClock.Now;
+            _next = now + Interval;
+            for (int i = 0; i < data.Length; i++)
+            {
+                Spawn(now, data[i]);
+            }
+        }
+
+        private void Spawn(float now, Vector3 pos)
+        {
+            var s = new Spot { Pos = pos, BlastAt = now + Warning };
             s.Warn = ProtoMaterials.VisualPart(transform, "BoilWarning", PrimitiveType.Sphere, Vector3.zero, Vector3.one, Quaternion.identity, WarnMat, false);
             s.Warn.transform.position = s.Pos;
             _spots.Add(s);
@@ -120,7 +139,7 @@ namespace SushiRun.Runtime
         private void Blast(Spot s)
         {
             s.Blasted = true;
-            s.EndAt = Time.time + 0.5f;
+            s.EndAt = NetClock.Now + 0.5f;
             if (s.Warn != null)
             {
                 Destroy(s.Warn);

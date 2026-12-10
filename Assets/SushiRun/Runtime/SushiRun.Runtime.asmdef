@@ -4,7 +4,9 @@
     "references": [
         "SushiRun.Core",
         "Unity.InputSystem",
-        "com.rlabrecque.steamworks.net"
+        "com.rlabrecque.steamworks.net",
+        "FishNet.Runtime",
+        "FishySteamworks"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

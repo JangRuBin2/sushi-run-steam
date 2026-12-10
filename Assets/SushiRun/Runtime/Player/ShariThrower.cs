@@ -17,6 +17,15 @@ namespace SushiRun.Runtime
 
         private static readonly List<Vec3> s_targets = new List<Vec3>();
 
+        /// <summary>친구와 플레이: 내가 던졌어요 (던진 사람, 출발 자리, 속도) → 친구 PC에서도 같은 밥풀이 날아가요.</summary>
+        public static event System.Action<SushiCharacter, Vector3, Vector3> Thrown;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics()
+        {
+            Thrown = null;
+        }
+
         private SushiCharacter _ch;
         private ShariFightLevel _level;
         private ShariConfig _cfg;
@@ -98,7 +107,9 @@ namespace SushiRun.Runtime
             Vector3 dir = new Vector3(d.X, 0f, d.Z);
             float size = king ? KingScale : _scale;
             Vector3 spawn = _ch.Center + Vector3.up * (0.25f * size) + dir * (0.55f * size + _cfg.BallRadius);
-            ShariBall.Throw(_level, _ch, spawn, dir * _cfg.BallSpeed + Vector3.up * _cfg.BallLift, _cfg);
+            Vector3 ballVel = dir * _cfg.BallSpeed + Vector3.up * _cfg.BallLift;
+            ShariBall.Throw(_level, _ch, spawn, ballVel, _cfg);
+            Thrown?.Invoke(_ch, spawn, ballVel);
             // 몸에서 떼어 낸 밥알 몇 알
             RiceGrainFx.Burst(spawn - dir * 0.2f, king ? 3 : 5, 1.6f, 0.8f);
             _pop = 0.12f;

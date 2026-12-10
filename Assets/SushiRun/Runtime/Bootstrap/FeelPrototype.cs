@@ -51,6 +51,17 @@ namespace SushiRun.Runtime
 
         public SkillConfig Skill = new SkillConfig();
 
+        // 네트워크(친구와 플레이) — NetPlay가 정해요. 혼자 플레이에서는 기본값 그대로
+        [System.NonSerialized] public bool NoBots;
+        [System.NonSerialized] public int PlayerSpawnIndex = 1;
+        [System.NonSerialized] public SushiPalette? PlayerPaletteOverride;
+
+        /// <summary>맵을 다시 만들 때마다 (네트워크가 원격 캐릭터를 다시 이어 붙여요).</summary>
+        public event System.Action RunBuilt;
+
+        public NetPlay Net { get; private set; }
+        public LevelKind CurrentKind { get; private set; }
+
         // 프로필이 없을 때 쓰는 값
         private MoveTuning _localMove;
         private JellyTuning _localJelly;
@@ -149,6 +160,8 @@ namespace SushiRun.Runtime
             _sun = GreyboxKit.SetupLighting(_sun);
             _sun.transform.SetParent(transform, true);
             CreateCamera();
+            Net = gameObject.AddComponent<NetPlay>();
+            Net.Game = this;
             Build(StartLevel);
         }
 
@@ -200,6 +213,7 @@ namespace SushiRun.Runtime
         private void Build(LevelKind kind, ICollection<int> onlyBots = null, bool matchMode = false)
         {
             Clear();
+            CurrentKind = kind;
             _runRoot = new GameObject("Run_" + kind);
 
             var levelGo = new GameObject(kind.ToString());
@@ -268,18 +282,18 @@ namespace SushiRun.Runtime
             _level.Build();
 
             // 플레이어 (계란초밥) — 튜닝 객체를 그대로 써서 슬라이더가 바로 반영
-            _player = CreateCharacter("Player", SushiPalette.Tamago, Move, Jelly);
+            _player = CreateCharacter("Player", PlayerPaletteOverride ?? SushiPalette.Tamago, Move, Jelly);
             _playerAttack = _player.GetComponent<AttackAbility>();
             _playerSkill = _player.GetComponent<SkillAbility>();
             _input = _player.gameObject.AddComponent<PlayerInputReader>();
             _input.View = _cam;
             _player.Input = _input;
             _level.Player = _player;
-            _level.Register(_player, 1);
+            _level.Register(_player, PlayerSpawnIndex);
 
             // 봇 — 튜닝은 복사본 (슬라이더는 플레이어만)
             SushiPalette[] palettes = SushiPalette.BotPalettes;
-            int botCount = Mathf.Clamp(BotCount, 0, 6);
+            int botCount = NoBots ? 0 : Mathf.Clamp(BotCount, 0, 6);
             for (int i = 0; i < botCount; i++)
             {
                 if (onlyBots != null && !onlyBots.Contains(i))
@@ -311,6 +325,8 @@ namespace SushiRun.Runtime
                 _cam.LookInput = _input;
                 _cam.SetTarget(_player);
             }
+
+            RunBuilt?.Invoke();
         }
 
         /// <summary>맵을 만들 때마다(= 라운드 시작마다) 방 설정대로 스킬을 나눠요. 캐릭터·스킨과 상관없이 무작위.</summary>
@@ -363,6 +379,15 @@ namespace SushiRun.Runtime
             return ch;
         }
 
+        /// <summary>네트워크: 다른 사람 캐릭터 (원격). 맵을 다시 만들어도 남도록 parent 아래에.</summary>
+        public SushiCharacter CreateRemoteCharacter(string name, SushiPalette palette, Transform parent)
+        {
+            SushiCharacter ch = CreateCharacter(name, palette, Copy(Move), Copy(Jelly));
+            ch.transform.SetParent(parent, false);
+            ch.MakeRemote();
+            return ch;
+        }
+
         private static T Copy<T>(T source) where T : class, new()
         {
             if (source == null)
@@ -384,74 +409,81 @@ namespace SushiRun.Runtime
             {
                 if (kb.digit1Key.wasPressedThisFrame)
                 {
-                    Build(LevelKind.RotatingBelt);
+                    RequestLevel(LevelKind.RotatingBelt);
                 }
                 else if (kb.digit2Key.wasPressedThisFrame)
                 {
-                    Build(LevelKind.SkewerShowdown);
+                    RequestLevel(LevelKind.SkewerShowdown);
                 }
                 else if (kb.digit3Key.wasPressedThisFrame)
                 {
-                    Build(LevelKind.SinkRace);
+                    RequestLevel(LevelKind.SinkRace);
                 }
                 else if (kb.digit4Key.wasPressedThisFrame)
                 {
-                    Build(LevelKind.SpaceRace);
+                    RequestLevel(LevelKind.SpaceRace);
                 }
                 else if (kb.digit5Key.wasPressedThisFrame)
                 {
-                    Build(LevelKind.RiceCooker);
+                    RequestLevel(LevelKind.RiceCooker);
                 }
                 else if (kb.digit6Key.wasPressedThisFrame)
                 {
-                    Build(LevelKind.TeaGarden);
+                    RequestLevel(LevelKind.TeaGarden);
                 }
                 else if (kb.digit7Key.wasPressedThisFrame)
                 {
-                    Build(LevelKind.FishMarket);
+                    RequestLevel(LevelKind.FishMarket);
                 }
                 else if (kb.digit8Key.wasPressedThisFrame)
                 {
-                    Build(LevelKind.Onsen);
+                    RequestLevel(LevelKind.Onsen);
                 }
                 else if (kb.f1Key.wasPressedThisFrame)
                 {
-                    Build(LevelKind.SoySwamp);
+                    RequestLevel(LevelKind.SoySwamp);
                 }
                 else if (kb.f2Key.wasPressedThisFrame)
                 {
-                    Build(LevelKind.RamenRapids);
+                    RequestLevel(LevelKind.RamenRapids);
                 }
                 else if (kb.f3Key.wasPressedThisFrame)
                 {
-                    Build(LevelKind.DessertFridge);
+                    RequestLevel(LevelKind.DessertFridge);
                 }
                 else if (kb.f4Key.wasPressedThisFrame)
                 {
-                    Build(LevelKind.BouncyCastle);
+                    RequestLevel(LevelKind.BouncyCastle);
                 }
                 else if (kb.f5Key.wasPressedThisFrame)
                 {
-                    Build(LevelKind.LanternBridge);
+                    RequestLevel(LevelKind.LanternBridge);
                 }
                 else if (kb.f6Key.wasPressedThisFrame)
                 {
-                    Build(LevelKind.SurfRace);
+                    RequestLevel(LevelKind.SurfRace);
                 }
                 else if (kb.f7Key.wasPressedThisFrame)
                 {
-                    Build(LevelKind.ShariFight);
+                    RequestLevel(LevelKind.ShariFight);
                 }
                 else if (kb.mKey.wasPressedThisFrame)
                 {
                     // 한 판 흐름: 레이스 → 생존 → 결승 (봇과 함께, 통과 인원은 RoundRules)
-                    MatchDirector director = GetComponent<MatchDirector>();
-                    if (director == null)
+                    if (Net != null && Net.Online)
                     {
-                        director = gameObject.AddComponent<MatchDirector>();
+                        Net.Notice("한 판(M)은 아직 혼자 플레이에서만 돼요");
                     }
-                    director.Game = this;
-                    director.StartMatch();
+                    else
+                    {
+                        MatchDirector director = GetComponent<MatchDirector>();
+                        if (director == null)
+                        {
+                            director = gameObject.AddComponent<MatchDirector>();
+                        }
+                        director.Game = this;
+                        director.StartMatch();
+                    }
                 }
                 if (kb.rKey.wasPressedThisFrame && _level != null && _player != null)
                 {
@@ -489,7 +521,8 @@ namespace SushiRun.Runtime
             }
 
             Mouse mouse = Mouse.current;
-            if (mouse != null && mouse.leftButton.wasPressedThisFrame && !_showTuning && Cursor.lockState != CursorLockMode.Locked)
+            bool netPanel = Net != null && Net.PanelOpen;
+            if (mouse != null && mouse.leftButton.wasPressedThisFrame && !_showTuning && !netPanel && Cursor.lockState != CursorLockMode.Locked)
             {
                 Cursor.lockState = CursorLockMode.Locked;
                 Cursor.visible = false;
@@ -502,8 +535,18 @@ namespace SushiRun.Runtime
             if (_input != null)
             {
                 // 튜닝 패널이 열려 있으면 캐릭터 조작을 막아요 (맵을 다시 만들어도 매 프레임 맞춤)
-                _input.InputEnabled = !_showTuning;
+                _input.InputEnabled = !_showTuning && !netPanel;
             }
+        }
+
+        /// <summary>숫자·F 키로 맵 고르기: 혼자면 바로, 친구와 플레이 중이면 NetPlay가 맡아요 (방장만 바꿈).</summary>
+        private void RequestLevel(LevelKind kind)
+        {
+            if (Net != null && Net.InterceptLevelRequest(kind))
+            {
+                return;
+            }
+            Build(kind);
         }
 
         private void ToggleRoomMode()
@@ -512,6 +555,11 @@ namespace SushiRun.Runtime
             if (director != null && director.Active)
             {
                 return; // 방 설정은 한 판 도중에 못 바꿔요
+            }
+            if (Net != null && Net.Online)
+            {
+                Net.Notice("친구와 플레이 중에는 일반 모드만 돼요 (스킬은 다음 단계)");
+                return;
             }
             RoomMode = RoomMode == MatchMode.Skill ? MatchMode.Normal : MatchMode.Skill;
             AssignSkills(); // 지금 맵에서 바로 써 볼 수 있게
@@ -614,7 +662,7 @@ namespace SushiRun.Runtime
                 GUILayout.Label(
                     "이동 WASD/방향키 · 시점 마우스 (화면 클릭 = 잠금, Esc = 풀기)\n" +
                     "점프 Space · 다이브 Shift/E · 공격 F · 스킬 Q (스킬 모드)\n" +
-                    "R 체크포인트로 · 1 회전 벨트 · 2 꼬치 쇼다운 · 3 설거지통 · 4 우주 · 5 밥솥 · 6 찻잎 정원 · 7 수산시장 · 8 온천탕 · F1 간장 늪 · F2 라멘 급류 · F3 디저트 냉장고 · F4 방방 미로 · F5 등불 다리 · F6 파도타기 · F7 샤리싸움 · M 한 판(라운드 3개) · K 방 모드(일반/스킬) · Tab 튜닝 · H 도움말 끄기 · F12 스크린샷\n" +
+                    "R 체크포인트로 · 1 회전 벨트 · 2 꼬치 쇼다운 · 3 설거지통 · 4 우주 · 5 밥솥 · 6 찻잎 정원 · 7 수산시장 · 8 온천탕 · F1 간장 늪 · F2 라멘 급류 · F3 디저트 냉장고 · F4 방방 미로 · F5 등불 다리 · F6 파도타기 · F7 샤리싸움 · M 한 판(라운드 3개) · K 방 모드(일반/스킬) · N 친구와 플레이 · Tab 튜닝 · H 도움말 끄기 · F12 스크린샷\n" +
                     "패드: 왼스틱 이동 · A 점프 · X 다이브 · LT/Y 공격 · RB 스킬 · 오른스틱 시점 · Select 튜닝 · Start 체크포인트",
                     _small);
             }

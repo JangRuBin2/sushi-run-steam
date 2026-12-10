@@ -25,7 +25,7 @@ namespace SushiRun.Runtime
 
         public override bool FallEliminates => true;
 
-        public override float RoundTimeLeft => Mathf.Max(0f, RoundSeconds - (Time.time - _roundStart));
+        public override float RoundTimeLeft => Mathf.Max(0f, RoundSeconds - (NetClock.Now - _roundStart));
 
         public override void Build()
         {
@@ -108,7 +108,7 @@ namespace SushiRun.Runtime
             }
 
             BotPath.Clear(); // 생존: 밥 위를 돌아다님
-            _roundStart = Time.time;
+            _roundStart = NetClock.StartOrNow; // 친구와 플레이: 방장이 맵을 만든 시각 (혼자면 지금)
         }
 
         /// <summary>솥 턱 (보이는 것 + 둘레를 따라 놓은 낮은 상자 콜라이더 — 밥 밖으로 걸어 나가진 않게, 세게 맞으면 넘어가요).</summary>
@@ -148,10 +148,10 @@ namespace SushiRun.Runtime
             {
                 return; // 한 판 흐름: 시간이 다 되면 MatchDirector가 라운드를 끝내요 (여기서 판을 다시 시작하지 않음)
             }
-            float now = Time.time;
+            float now = NetClock.Now; // 판 박자는 방장 시계 (PC마다 같은 순간에 다시 시작)
             if (_clearedUntil < 0f && now - _roundStart >= RoundSeconds)
             {
-                _clearedUntil = now + 3f; // "생존!" 잠깐 보여 주고
+                _clearedUntil = _roundStart + RoundSeconds + 3f; // "생존!" 잠깐 보여 주고
             }
             else if (_clearedUntil >= 0f && now >= _clearedUntil)
             {
@@ -161,8 +161,8 @@ namespace SushiRun.Runtime
 
         private void NewRound()
         {
+            _roundStart = _clearedUntil >= 0f ? _clearedUntil : NetClock.Now;
             _clearedUntil = -1f;
-            _roundStart = Time.time;
             for (int i = 0; i < Runners.Count; i++)
             {
                 if (Runners[i].RespawnAt < 0f)
@@ -226,7 +226,7 @@ namespace SushiRun.Runtime
         {
             Runner r = Find(player);
             float survive = r != null && r.RespawnAt < 0f ? Time.time - r.StartTime : 0f;
-            float left = Mathf.Max(0f, RoundSeconds - (Time.time - _roundStart));
+            float left = Mathf.Max(0f, RoundSeconds - (NetClock.Now - _roundStart));
             string best = _bestSurvive >= 0f ? string.Format(" · 최고 {0:0.0}초", _bestSurvive) : "";
             string boil = _boil != null ? string.Format(" · 끓어오름까지 {0:0}초", _boil.NextIn) : "";
             return string.Format("{0}\n남은 시간 {1:00}초 · 버틴 시간 {2:0.0}초{3}\n밥솥 위 {4}/{5}{6}", Title, left, survive, best, AliveCount(), Runners.Count, boil);

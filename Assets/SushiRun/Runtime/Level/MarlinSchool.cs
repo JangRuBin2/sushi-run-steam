@@ -54,7 +54,7 @@ namespace SushiRun.Runtime
 
         private void Update()
         {
-            float now = Time.time;
+            float now = NetClock.Now; // 친구와 플레이: 방장 시계
             for (int i = 0; i < Lanes.Count; i++)
             {
                 Lane lane = Lanes[i];
@@ -102,7 +102,7 @@ namespace SushiRun.Runtime
 
         private void FixedUpdate()
         {
-            float now = Time.time;
+            float now = NetClock.Now; // 친구와 플레이: 방장 시계
             List<SushiCharacter> all = SushiCharacter.All;
             for (int i = 0; i < Lanes.Count; i++)
             {

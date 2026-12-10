@@ -6,7 +6,7 @@ using UnityEngine;
 namespace SushiRun.Runtime
 {
     [DisallowMultipleComponent]
-    public sealed class MeteorShower : MonoBehaviour
+    public sealed class MeteorShower : MonoBehaviour, INetHazard
     {
         [Tooltip("떨어질 구역 가운데 (월드)")]
         public Vector3 AreaCenter;
@@ -51,13 +51,13 @@ namespace SushiRun.Runtime
 
         private void Start()
         {
-            _next = Time.time + 2f;
+            _next = NetClock.Now + 2f;
         }
 
         private void Update()
         {
-            float now = Time.time;
-            if (now >= _next)
+            float now = NetClock.Now; // 친구와 플레이: 방장 시계
+            if (NetHazards.SelfTrigger && now >= _next)
             {
                 _next = now + Interval * Random.Range(0.7f, 1.3f);
                 TrySpawn(now);
@@ -103,11 +103,27 @@ namespace SushiRun.Runtime
             {
                 return;
             }
-            var d = new Drop { Ground = hit.point, ImpactAt = now + Warning };
+            StartDrop(hit.point, now);
+            NetHazards.Report(this, hit.point); // 참가자에게 같은 자리로
+        }
+
+        /// <summary>참가자 PC: 방장이 고른 자리에 떨어져요.</summary>
+        public void NetStart(Vector4[] data)
+        {
+            if (data == null || data.Length < 1)
+            {
+                return;
+            }
+            StartDrop(data[0], NetClock.Now);
+        }
+
+        private void StartDrop(Vector3 ground, float now)
+        {
+            var d = new Drop { Ground = ground, ImpactAt = now + Warning };
             d.Warn = ProtoMaterials.VisualPart(transform, "MeteorWarning", PrimitiveType.Cylinder, Vector3.zero, Vector3.one, Quaternion.identity, WarnMat, false);
-            d.Warn.transform.position = hit.point + Vector3.up * 0.02f;
+            d.Warn.transform.position = ground + Vector3.up * 0.02f;
             d.Meteor = ProtoMaterials.VisualPart(transform, "Meteor", PrimitiveType.Sphere, Vector3.zero, Vector3.one * 1.8f, Quaternion.identity, MeteorMat);
-            d.Meteor.transform.position = hit.point + Vector3.up * FallHeight;
+            d.Meteor.transform.position = ground + Vector3.up * FallHeight;
             _drops.Add(d);
         }
 
