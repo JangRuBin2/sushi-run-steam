@@ -69,6 +69,14 @@ namespace SushiRun.Runtime
             StartRound();
         }
 
+        /// <summary>한 판 그만두기 (메뉴의 "메인 화면으로"·자유 연습 맵 고르기).</summary>
+        public void Stop()
+        {
+            Unhook();
+            _state = State.Off;
+            _banner = "";
+        }
+
         private void StartRound()
         {
             int alive = _bots.Count + 1;
