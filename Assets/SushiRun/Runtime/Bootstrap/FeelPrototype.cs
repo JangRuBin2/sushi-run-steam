@@ -971,6 +971,8 @@ namespace SushiRun.Runtime
         private GUIStyle _bigPrimary;
         private GUIStyle _logo;
         private GUIStyle _uiKitSeen;
+        private Texture2D _titleBg;
+        private Texture2D _titleLogo;
 
         private void EnsureMenuStyles()
         {
@@ -1001,12 +1003,35 @@ namespace SushiRun.Runtime
         private void DrawTitle(float w, float h)
         {
             EnsureMenuStyles();
-            Dim(w, h, 0.45f);
-            UiKit.ShadowLabel(new Rect(0f, h * 0.10f, w, 100f), "스시런", _logo);
-            UiKit.ShadowLabel(new Rect(0f, h * 0.10f + 92f, w, 30f), "물리 파티 레이스 · 개발 빌드", UiKit.Center);
+            if (_titleBg == null)
+            {
+                _titleBg = Resources.Load<Texture2D>("Title/title_bg"); // Codex 그림 (원본 C:\hobby\_assets\sushi-run-key-art)
+                _titleLogo = Resources.Load<Texture2D>("Title/logo_ko");
+            }
+            float top = h * 0.06f;
+            float logoH = 110f;
+            if (_titleBg != null)
+            {
+                GUI.DrawTexture(new Rect(0f, 0f, w, h), _titleBg, ScaleMode.ScaleAndCrop); // 화면 비율이 달라도 꽉 채움
+            }
+            else
+            {
+                Dim(w, h, 0.45f);
+            }
+            if (_titleLogo != null)
+            {
+                float lw = logoH * _titleLogo.width / _titleLogo.height;
+                GUI.DrawTexture(new Rect((w - lw) * 0.5f, top, lw, logoH), _titleLogo, ScaleMode.ScaleToFit);
+            }
+            else
+            {
+                UiKit.ShadowLabel(new Rect(0f, top, w, logoH), "스시런", _logo);
+            }
+            UiKit.ShadowLabel(new Rect(0f, top + logoH + 2f, w, 30f), "물리 파티 레이스 · 개발 빌드", UiKit.Center);
 
             float pw = Mathf.Min(380f, w - 24f);
-            GUILayout.BeginArea(new Rect((w - pw) * 0.5f, h * 0.10f + 140f, pw, h - (h * 0.10f + 150f)));
+            float menuTop = top + logoH + 44f;
+            GUILayout.BeginArea(new Rect((w - pw) * 0.5f, menuTop, pw, h - menuTop - 8f));
             GUILayout.BeginVertical(UiKit.Panel);
             if (BigButton("친구와 하기", true))
             {
