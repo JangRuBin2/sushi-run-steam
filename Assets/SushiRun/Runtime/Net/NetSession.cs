@@ -60,6 +60,11 @@ namespace SushiRun.Runtime
         public event Action<NetHitMsg> HitReceived;
         public event Action<NetLevelMsg> LevelReceived;
         public event Action<NetHazardMsg> HazardReceived;
+        public event Action<NetMatchMsg> MatchReceived;
+
+        // ── 서버 쪽 이벤트 (방장만) ──
+        public event Action<int, NetResultMsg> ResultReceived;
+        public event Action<int> PlayerLeft;
 
         /// <summary>왕복 지연 (초, Fish-Net이 잼). 아직 모르면 0.</summary>
         public float RttSeconds => IsConnected && _nm.TimeManager != null ? _nm.TimeManager.RoundTripTime / 1000f : 0f;
@@ -77,6 +82,8 @@ namespace SushiRun.Runtime
         private byte _mapKind;
         private int _mapSeq;
         private float _mapStart;
+        private NetMapMsg _mapRound; // 한 판 라운드 정보 (자유 플레이면 빈 값)
+        private NetMatchMsg _match;
 
 #if UNITY_STANDALONE_WIN || UNITY_STANDALONE_LINUX || UNITY_STANDALONE_OSX
         private CSteamID _lobby = CSteamID.Nil;
@@ -264,6 +271,7 @@ namespace SushiRun.Runtime
             _mapKind = mapKind;
             _mapSeq = 1;
             _mapStart = Time.time;
+            _mapRound = default(NetMapMsg);
             _order.Clear();
             _names.Clear();
             if (!_nm.ServerManager.StartConnection())
@@ -357,6 +365,7 @@ namespace SushiRun.Runtime
             nm.ServerManager.RegisterBroadcast<NetStateMsg>(OnServerState);
             nm.ServerManager.RegisterBroadcast<NetEventMsg>(OnServerEvent);
             nm.ServerManager.RegisterBroadcast<NetHitMsg>(OnServerHit);
+            nm.ServerManager.RegisterBroadcast<NetResultMsg>((c, m, ch) => ResultReceived?.Invoke(c.ClientId, m));
 
             nm.ClientManager.OnClientConnectionState += OnClientConnectionState;
             nm.ClientManager.OnAuthenticated += OnClientAuthenticated;
@@ -367,6 +376,7 @@ namespace SushiRun.Runtime
             nm.ClientManager.RegisterBroadcast<NetHitMsg>((m, c) => HitReceived?.Invoke(m));
             nm.ClientManager.RegisterBroadcast<NetLevelMsg>((m, c) => LevelReceived?.Invoke(m));
             nm.ClientManager.RegisterBroadcast<NetHazardMsg>((m, c) => HazardReceived?.Invoke(m));
+            nm.ClientManager.RegisterBroadcast<NetMatchMsg>((m, c) => MatchReceived?.Invoke(m));
             Debug.Log("[Net] NetworkManager 준비: " + kind);
             return nm;
         }
@@ -390,6 +400,14 @@ namespace SushiRun.Runtime
         }
 
         public void SendHit(NetHitMsg m)
+        {
+            if (IsConnected)
+            {
+                _nm.ClientManager.Broadcast(m, Channel.Reliable);
+            }
+        }
+
+        public void SendResult(NetResultMsg m)
         {
             if (IsConnected)
             {
@@ -423,8 +441,8 @@ namespace SushiRun.Runtime
 
         // ───────────── 서버 (호스트) ─────────────
 
-        /// <summary>방장: 맵 바꾸기 → 모두(나 포함)에게.</summary>
-        public void ServerSetMap(byte kind)
+        /// <summary>방장: 맵 바꾸기 → 모두(나 포함)에게. round = 한 판 라운드 정보 (자유 플레이면 비워요).</summary>
+        public void ServerSetMap(byte kind, NetMapMsg round = default(NetMapMsg))
         {
             if (!IsServer)
             {
@@ -432,13 +450,37 @@ namespace SushiRun.Runtime
             }
             _mapKind = kind;
             _mapSeq++;
+            _mapRound = round;
             _mapStart = Time.time;
             _nm.ServerManager.Broadcast(MapMsg(), true, Channel.Reliable);
         }
 
         private NetMapMsg MapMsg()
         {
-            return new NetMapMsg { Kind = _mapKind, Seq = _mapSeq, StartTime = _mapStart, HostTime = Time.time };
+            NetMapMsg m = _mapRound;
+            m.Kind = _mapKind;
+            m.Seq = _mapSeq;
+            m.StartTime = _mapStart;
+            m.HostTime = Time.time;
+            m.Alive = m.Alive ?? new int[0];
+            return m;
+        }
+
+        /// <summary>방장: 지금 방에 있는 사람 (들어온 순서).</summary>
+        public int[] ServerPlayers()
+        {
+            return _order.ToArray();
+        }
+
+        /// <summary>방장: 한 판 진행 상태.</summary>
+        public void ServerSendMatch(NetMatchMsg m)
+        {
+            if (IsServer)
+            {
+                m.Seq = _mapSeq;
+                _match = m;
+                _nm.ServerManager.Broadcast(m, true, Channel.Reliable);
+            }
         }
 
         /// <summary>방장: 회전체 상태 (모두에게, 방장 자신은 받아도 무시).</summary>
@@ -466,6 +508,7 @@ namespace SushiRun.Runtime
                 _order.Remove(conn.ClientId);
                 _names.Remove(conn.ClientId);
                 BroadcastRoster();
+                PlayerLeft?.Invoke(conn.ClientId);
             }
         }
 
@@ -485,6 +528,10 @@ namespace SushiRun.Runtime
             _names[id] = name.Length > 24 ? name.Substring(0, 24) : name;
             BroadcastRoster(); // 순서가 같은 채널이라 명단이 맵보다 먼저 가요 (색·출발 자리를 먼저 알아야 해서)
             _nm.ServerManager.Broadcast(conn, MapMsg(), true, Channel.Reliable);
+            if (_mapRound.Round > 0 && _match.Seq == _mapSeq)
+            {
+                _nm.ServerManager.Broadcast(conn, _match, true, Channel.Reliable); // 한 판 도중에 들어옴 → 구경
+            }
             Debug.Log("[Net] 들어옴: " + _names[id] + " (#" + id + "), " + _order.Count + "명");
         }
 

@@ -1,6 +1,6 @@
 // 친구와 플레이 (2단계 1차 시제품) — FeelPrototype과 NetSession을 이어요.
 // · 방 화면 (시작 화면 "친구와 하기" · Esc 메뉴 · 오른쪽 위 버튼 · N 키): 방 만들기·친구 초대·친구 방 참가·게임 시작·나가기
-// · 방장이 맵을 고르면 모두 같은 맵으로. 봇 없음, 일반 모드만, 한 판(M)은 아직 혼자서만.
+// · 방장이 맵을 고르면 모두 같은 맵으로. 봇 없음, 일반 모드만, 한 판(레이스 → 생존 → 결승)은 NetMatch.
 // · 내 캐릭터 상태를 초당 20번 보내고, 남의 캐릭터는 NetPuppet이 따라가요. 내 공격이 남을 맞히면 그 사람 PC가 넘어뜨려요.
 // 명령줄 (자동 확인용): -net-host-local [포트] · -net-join-local <주소> [포트] · -net-quit-after <초>
 using System.Collections.Generic;
@@ -23,6 +23,7 @@ namespace SushiRun.Runtime
         public FeelPrototype Game;
 
         public NetSession Session { get; private set; }
+        public NetMatch Match { get; private set; }
 
         public bool Online => Session != null && Session.Active;
         public bool PanelOpen { get; private set; }
@@ -91,6 +92,8 @@ namespace SushiRun.Runtime
             NetHazards.Started += OnHazardStarted;
             ShariThrower.Thrown += OnMyThrow;
             SushiCharacter.RemoteHitRequested += OnRemoteHitRequested;
+            Match = gameObject.AddComponent<NetMatch>();
+            Match.Init(this);
 
             var root = new GameObject("NetPuppets");
             _puppetRoot = root.transform;
@@ -136,7 +139,11 @@ namespace SushiRun.Runtime
             {
                 return false;
             }
-            if (Session.IsServer)
+            if (Session.IsServer && Match.Running)
+            {
+                Notice("한 판 도중에는 맵을 못 바꿔요 (방 화면에서 그만둘 수 있어요)");
+            }
+            else if (Session.IsServer)
             {
                 Session.ServerSetMap((byte)kind);
             }
@@ -161,6 +168,10 @@ namespace SushiRun.Runtime
             {
                 Notice("한 판(M) 도중에는 방을 열거나 들어갈 수 없어요");
                 return false;
+            }
+            if (director != null)
+            {
+                director.Stop(); // 끝난 한 판의 결과 글씨가 방에서도 남지 않게
             }
             Game.RoomMode = SushiRun.Core.Combat.MatchMode.Normal;
             return true;
@@ -200,6 +211,7 @@ namespace SushiRun.Runtime
             _mySlot = -1;
             _mapSeq = 0;
             _clockSet = false;
+            Match.ResetAll();
             NetClock.Reset(); // 혼자 플레이: 내 시계로
             if (Game != null && Game.NoBots)
             {
@@ -293,17 +305,39 @@ namespace SushiRun.Runtime
             }
             NetClock.LevelStart = m.StartTime; // 판 타이머·주기 장애물이 방장과 같은 순간부터
             Game.NoBots = true;
-            Game.BuildFree((FeelPrototype.LevelKind)m.Kind);
+            bool newGame = m.Round == 0 || !Match.Running; // 한 판의 다음 라운드면 열어 둔 방 화면은 그대로
+            if (m.Round > 0)
+            {
+                Game.BuildRound((FeelPrototype.LevelKind)m.Kind, new int[0]);
+            }
+            else
+            {
+                Game.BuildFree((FeelPrototype.LevelKind)m.Kind);
+            }
+            Match.OnMapBuilt(m);
             Debug.Log("[Net] 맵: " + (FeelPrototype.LevelKind)m.Kind);
             if (!Session.IsServer)
             {
                 // 방장이 게임을 시작(맵 바꿈)하면 방 화면을 닫고 바로 플레이
-                if (_seenFirstMap && PanelOpen)
+                if (_seenFirstMap && PanelOpen && newGame)
                 {
                     Game.EnterGame();
                 }
                 _seenFirstMap = true;
             }
+        }
+
+        /// <summary>방에 있는 친구의 캐릭터 (나·모르는 번호는 null).</summary>
+        public SushiCharacter PuppetCharacter(int id)
+        {
+            NetPuppet p;
+            return _puppets.TryGetValue(id, out p) && p != null ? p.Character : null;
+        }
+
+        public string NameOf(int id)
+        {
+            int i = System.Array.IndexOf(_rosterIds, id);
+            return i >= 0 && i < _rosterNames.Length ? _rosterNames[i] : "?";
         }
 
         private void OnState(NetStateMsg m)
@@ -890,8 +924,30 @@ namespace SushiRun.Runtime
                 }
 
                 GUILayout.Label("게임", UiKit.Section);
-                if (host)
+                if (Match.Running)
                 {
+                    GUILayout.Label("한 판 진행 중이에요. 도중에 들어온 친구는 구경하고, 다음 판부터 같이 해요.", UiKit.Sub);
+                    if (host && GUILayout.Button("한 판 그만두기", UiKit.Button))
+                    {
+                        _deferred = Match.HostStop;
+                    }
+                }
+                else if (host)
+                {
+                    GUI.enabled = _rosterIds.Length >= 2;
+                    if (GUILayout.Button("한 판 시작 (레이스 → 생존 → 결승)", UiKit.Primary))
+                    {
+                        _deferred = () =>
+                        {
+                            if (Match.HostStart())
+                            {
+                                Game.EnterGame();
+                            }
+                        };
+                    }
+                    GUI.enabled = true;
+                    GUILayout.Label(_rosterIds.Length >= 5 ? "맵은 라운드마다 무작위예요."
+                        : "맵은 라운드마다 무작위예요. 2명이면 바로 결승, 3~4명이면 레이스 뒤 결승이에요.", UiKit.Sub);
                     GUILayout.BeginHorizontal();
                     if (GUILayout.Button("◀", UiKit.Arrow))
                     {

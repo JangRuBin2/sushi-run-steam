@@ -97,6 +97,24 @@ namespace SushiRun.Runtime
             return true;
         }
 
+        /// <summary>한 판 흐름: 이 캐릭터는 이번 라운드를 안 뛰어요 (구경). 탈락으로 알리지 않아요.</summary>
+        public void Retire(SushiCharacter ch)
+        {
+            Runner r = Find(ch);
+            if (r != null && !r.Out)
+            {
+                r.Out = true;
+                ch.Despawn();
+            }
+        }
+
+        /// <summary>한 판 흐름에서 빠졌나요 (완주·탈락·구경).</summary>
+        public bool IsOut(SushiCharacter ch)
+        {
+            Runner r = Find(ch);
+            return r != null && r.Out;
+        }
+
         /// <summary>사람이 조종하는 캐릭터 (화면 글씨·대기 시간 기준).</summary>
         public SushiCharacter Player { get; set; }
 
@@ -226,6 +244,10 @@ namespace SushiRun.Runtime
             if (r == null || r.RespawnAt >= 0f || r.Out)
             {
                 return;
+            }
+            if (NetClock.Online && MatchMode && FallEliminates)
+            {
+                return; // 친구와 한 판: 떨어지는 중에 R로 탈락을 피하지 못하게
             }
             ScheduleRespawn(r, 0f, true);
         }
