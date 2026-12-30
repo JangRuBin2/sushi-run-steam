@@ -292,8 +292,16 @@ namespace SushiRun.Runtime
             }
             if (_nm == null)
             {
-                _nm = CreateManager(kind);
-                _nmKind = kind;
+                try
+                {
+                    _nm = CreateManager(kind);
+                }
+                catch (Exception e)
+                {
+                    Debug.LogException(e); // 예외가 나도 _busy가 남아 "이미 방에 있어요"로 굳지 않게
+                    _nm = null;
+                }
+                _nmKind = _nm != null ? kind : TransportKind.None;
             }
             _busy = false;
             Kind = kind;
@@ -316,7 +324,13 @@ namespace SushiRun.Runtime
             {
                 var steam = go.AddComponent<global::FishySteamworks.FishySteamworks>();
                 steam.PeerToPeer = true; // 스팀 P2P + Valve 중계 (포트포워딩·IP 노출 없음)
-                steam.SetMaximumClients(MaxPlayers);
+                // SetMaximumClients는 Initialize 전에 부르면 내부 서버 소켓이 없어 예외가 나요 → 시작할 때 쓰는 필드에 직접
+                System.Reflection.FieldInfo max = typeof(global::FishySteamworks.FishySteamworks).GetField("_maximumClients",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                if (max != null)
+                {
+                    max.SetValue(steam, (ushort)MaxPlayers);
+                }
                 transport = steam;
             }
             else

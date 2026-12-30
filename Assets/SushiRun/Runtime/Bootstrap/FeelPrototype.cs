@@ -105,12 +105,15 @@ namespace SushiRun.Runtime
         }
 
         private bool _showTuning;
+        private bool _helpOpen;
+        private bool _titleOpen;
+        private bool _pauseOpen;
+        private bool _mapsOpen;
+        private Menu _returnTo = Menu.None; // 시작 화면·Esc 메뉴에서 연 창을 닫으면 돌아갈 곳
+        private Vector2 _mapsScroll;
+        private Vector2 _helpScroll;
         private float _fps = 60f;
         private Vector2 _scroll;
-        private GUIStyle _label;
-        private GUIStyle _big;
-        private GUIStyle _bigShadow;
-        private GUIStyle _small;
 
         private MoveTuning Move => Profile != null ? Profile.Move : _localMove;
         private JellyTuning Jelly => Profile != null ? Profile.Jelly : _localJelly;
@@ -165,6 +168,24 @@ namespace SushiRun.Runtime
             Net.Game = this;
             Settings = gameObject.AddComponent<SettingsMenu>();
             Build(StartLevel);
+            // 시작 화면 — 창 없는 캡처 도구(배치 모드)·자동 접속 명령줄에서는 건너뛰어요
+            if (!Application.isBatchMode && !HasNetCommandLine())
+            {
+                _titleOpen = true;
+                UnlockCursor();
+            }
+        }
+
+        private static bool HasNetCommandLine()
+        {
+            foreach (string a in System.Environment.GetCommandLineArgs())
+            {
+                if (a.StartsWith("-net-"))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private void CreateCamera()
@@ -407,105 +428,47 @@ namespace SushiRun.Runtime
             }
 
             Keyboard kb = Keyboard.current;
+            // 입력창(친구와 플레이의 주소·포트)에 글씨를 치는 중이면 게임 단축키를 막아요
+            bool typing = GUIUtility.keyboardControl != 0;
             if (kb != null)
             {
-                if (kb.digit1Key.wasPressedThisFrame)
+                if (kb.escapeKey.wasPressedThisFrame)
                 {
-                    RequestLevel(LevelKind.RotatingBelt);
-                }
-                else if (kb.digit2Key.wasPressedThisFrame)
-                {
-                    RequestLevel(LevelKind.SkewerShowdown);
-                }
-                else if (kb.digit3Key.wasPressedThisFrame)
-                {
-                    RequestLevel(LevelKind.SinkRace);
-                }
-                else if (kb.digit4Key.wasPressedThisFrame)
-                {
-                    RequestLevel(LevelKind.SpaceRace);
-                }
-                else if (kb.digit5Key.wasPressedThisFrame)
-                {
-                    RequestLevel(LevelKind.RiceCooker);
-                }
-                else if (kb.digit6Key.wasPressedThisFrame)
-                {
-                    RequestLevel(LevelKind.TeaGarden);
-                }
-                else if (kb.digit7Key.wasPressedThisFrame)
-                {
-                    RequestLevel(LevelKind.FishMarket);
-                }
-                else if (kb.digit8Key.wasPressedThisFrame)
-                {
-                    RequestLevel(LevelKind.Onsen);
-                }
-                else if (kb.f1Key.wasPressedThisFrame)
-                {
-                    RequestLevel(LevelKind.SoySwamp);
-                }
-                else if (kb.f2Key.wasPressedThisFrame)
-                {
-                    RequestLevel(LevelKind.RamenRapids);
-                }
-                else if (kb.f3Key.wasPressedThisFrame)
-                {
-                    RequestLevel(LevelKind.DessertFridge);
-                }
-                else if (kb.f4Key.wasPressedThisFrame)
-                {
-                    RequestLevel(LevelKind.BouncyCastle);
-                }
-                else if (kb.f5Key.wasPressedThisFrame)
-                {
-                    RequestLevel(LevelKind.LanternBridge);
-                }
-                else if (kb.f6Key.wasPressedThisFrame)
-                {
-                    RequestLevel(LevelKind.SurfRace);
-                }
-                else if (kb.f7Key.wasPressedThisFrame)
-                {
-                    RequestLevel(LevelKind.ShariFight);
-                }
-                else if (kb.mKey.wasPressedThisFrame)
-                {
-                    // 한 판 흐름: 레이스 → 생존 → 결승 (봇과 함께, 통과 인원은 RoundRules)
-                    if (Net != null && Net.Online)
+                    if (typing)
                     {
-                        Net.Notice("한 판(M)은 아직 혼자 플레이에서만 돼요");
+                        GUIUtility.keyboardControl = 0;
                     }
                     else
                     {
-                        MatchDirector director = GetComponent<MatchDirector>();
-                        if (director == null)
-                        {
-                            director = gameObject.AddComponent<MatchDirector>();
-                        }
-                        director.Game = this;
-                        director.StartMatch();
+                        OnEscape();
                     }
                 }
-                if (kb.rKey.wasPressedThisFrame && _level != null && _player != null)
+                else if (!typing && (OpenMenu == Menu.Title || OpenMenu == Menu.Pause))
                 {
-                    _level.ForceRespawn(_player);
+                    // 시작 화면·Esc 메뉴에서는 단축키 대신 버튼으로 (게임 단축키도 막아요)
                 }
-                if (kb.tabKey.wasPressedThisFrame)
+                else if (!typing)
                 {
-                    ToggleTuning();
-                }
-                if (kb.kKey.wasPressedThisFrame)
-                {
-                    ToggleRoomMode();
-                }
-                if (kb.hKey.wasPressedThisFrame)
-                {
-                    ShowHelp = !ShowHelp;
-                }
-                if (kb.escapeKey.wasPressedThisFrame)
-                {
-                    UnlockCursor();
+                    if (kb.oKey.wasPressedThisFrame)
+                    {
+                        ToggleMenu(Menu.Settings);
+                    }
+                    else if (kb.nKey.wasPressedThisFrame)
+                    {
+                        ToggleMenu(Menu.Net);
+                    }
+                    else if (kb.tabKey.wasPressedThisFrame)
+                    {
+                        ToggleMenu(Menu.Tuning);
+                    }
+                    else if (kb.hKey.wasPressedThisFrame)
+                    {
+                        ToggleMenu(Menu.Help);
+                    }
+                    else if (OpenMenu == Menu.None)
+                    {
+                        GameHotkeys(kb);
+                    }
                 }
             }
 
@@ -514,17 +477,32 @@ namespace SushiRun.Runtime
             {
                 if (pad.selectButton.wasPressedThisFrame)
                 {
-                    ToggleTuning();
+                    ToggleMenu(Menu.Tuning);
                 }
-                if (pad.startButton.wasPressedThisFrame && _level != null && _player != null)
+                if (pad.startButton.wasPressedThisFrame && OpenMenu == Menu.None && _level != null && _player != null)
                 {
                     _level.ForceRespawn(_player);
                 }
             }
 
+            // 시작 화면·Esc 메뉴에서 연 창(설정·친구와 플레이 등)을 닫으면 그 화면으로 돌아가요
+            if (_returnTo != Menu.None && OpenMenu == Menu.None)
+            {
+                Menu back = _returnTo;
+                _returnTo = Menu.None;
+                if (back == Menu.Title && !(Net != null && Net.Online))
+                {
+                    _titleOpen = true;
+                }
+                else if (back == Menu.Pause)
+                {
+                    _pauseOpen = true;
+                }
+            }
+
             Mouse mouse = Mouse.current;
-            bool menuOpen = (Net != null && Net.PanelOpen) || (Settings != null && Settings.IsOpen);
-            if (mouse != null && mouse.leftButton.wasPressedThisFrame && !_showTuning && !menuOpen && Cursor.lockState != CursorLockMode.Locked)
+            bool menuOpen = OpenMenu != Menu.None;
+            if (mouse != null && mouse.leftButton.wasPressedThisFrame && !menuOpen && Cursor.lockState != CursorLockMode.Locked)
             {
                 Cursor.lockState = CursorLockMode.Locked;
                 Cursor.visible = false;
@@ -536,8 +514,8 @@ namespace SushiRun.Runtime
             }
             if (_input != null)
             {
-                // 튜닝 패널이 열려 있으면 캐릭터 조작을 막아요 (맵을 다시 만들어도 매 프레임 맞춤)
-                _input.InputEnabled = !_showTuning && !menuOpen;
+                // 메뉴(설정·친구와 플레이·튜닝·도움말)가 열려 있으면 캐릭터 조작을 막아요 (맵을 다시 만들어도 매 프레임 맞춤)
+                _input.InputEnabled = !menuOpen;
             }
         }
 
@@ -567,18 +545,280 @@ namespace SushiRun.Runtime
             AssignSkills(); // 지금 맵에서 바로 써 볼 수 있게
         }
 
-        private void ToggleTuning()
+        /// <summary>한 번에 하나만 열리는 창.</summary>
+        public enum Menu
         {
-            _showTuning = !_showTuning;
-            if (_showTuning)
+            None,
+            Settings,
+            Net,
+            Tuning,
+            Help,
+            Maps,  // 맵 고르기 · 한 판
+            Pause, // Esc 메뉴
+            Title, // 시작 화면
+        }
+
+        /// <summary>지금 열린 창 (없으면 None).</summary>
+        public Menu OpenMenu
+        {
+            get
             {
-                UnlockCursor();
-                if (_input != null)
+                if (Settings != null && Settings.IsOpen)
                 {
-                    _input.ClearPresses();
+                    return Menu.Settings;
                 }
+                if (Net != null && Net.PanelOpen)
+                {
+                    return Menu.Net;
+                }
+                if (_showTuning)
+                {
+                    return Menu.Tuning;
+                }
+                if (_helpOpen)
+                {
+                    return Menu.Help;
+                }
+                if (_mapsOpen)
+                {
+                    return Menu.Maps;
+                }
+                if (_pauseOpen)
+                {
+                    return Menu.Pause;
+                }
+                return _titleOpen ? Menu.Title : Menu.None;
             }
         }
+
+        /// <summary>시작 화면·Esc 메뉴의 버튼으로 창 열기 — 닫으면 그 화면으로 돌아와요.</summary>
+        public void OpenFrom(Menu menu, Menu returnTo)
+        {
+            CloseAllMenus();
+            ShowMenu(menu);
+            _returnTo = returnTo;
+        }
+
+        /// <summary>게임으로 들어가기 — 모든 창을 닫고 돌아갈 곳도 지워요 (맵 시작·방 게임 시작).</summary>
+        public void EnterGame()
+        {
+            _returnTo = Menu.None;
+            CloseAllMenus();
+        }
+
+        /// <summary>창 열기/닫기 — 다른 창은 닫아요 (겹치면 글씨가 섞여 읽을 수 없어요).</summary>
+        public void ToggleMenu(Menu menu)
+        {
+            bool wasOpen = OpenMenu == menu;
+            Menu back = _returnTo;
+            CloseAllMenus();
+            _returnTo = wasOpen ? back : Menu.None; // 단축키로 닫으면 원래 화면으로, 새로 열면 게임으로
+            if (wasOpen)
+            {
+                return;
+            }
+            ShowMenu(menu);
+        }
+
+        private void ShowMenu(Menu menu)
+        {
+            switch (menu)
+            {
+                case Menu.Settings:
+                    Settings.Open();
+                    break;
+                case Menu.Net:
+                    Net.SetPanel(true);
+                    break;
+                case Menu.Tuning:
+                    _showTuning = true;
+                    break;
+                case Menu.Help:
+                    _helpOpen = true;
+                    _helpScroll = Vector2.zero;
+                    break;
+                case Menu.Maps:
+                    _mapsOpen = true;
+                    _mapsScroll = Vector2.zero;
+                    break;
+                case Menu.Pause:
+                    _pauseOpen = true;
+                    break;
+                case Menu.Title:
+                    _titleOpen = true;
+                    break;
+            }
+            UnlockCursor();
+            if (_input != null)
+            {
+                _input.ClearPresses();
+            }
+        }
+
+        private void CloseAllMenus()
+        {
+            _titleOpen = false;
+            _pauseOpen = false;
+            _mapsOpen = false;
+            if (Settings != null && Settings.IsOpen)
+            {
+                Settings.Close();
+            }
+            if (Net != null && Net.PanelOpen)
+            {
+                Net.SetPanel(false);
+            }
+            _showTuning = false;
+            _helpOpen = false;
+            GUIUtility.keyboardControl = 0;
+        }
+
+        /// <summary>Esc: 게임 중이면 Esc 메뉴, 창이 열려 있으면 닫기(연 화면으로 돌아감), Esc 메뉴면 게임으로. 시작 화면에서는 그대로.</summary>
+        private void OnEscape()
+        {
+            Menu open = OpenMenu;
+            if (open == Menu.None)
+            {
+                ShowMenu(Menu.Pause);
+            }
+            else if (open == Menu.Pause)
+            {
+                EnterGame();
+            }
+            else if (open != Menu.Title)
+            {
+                Menu back = _returnTo;
+                CloseAllMenus();
+                _returnTo = back;
+            }
+        }
+
+        /// <summary>혼자 한 판 (레이스 → 생존 → 결승, 봇과 함께).</summary>
+        private void StartSoloMatch()
+        {
+            if (Net != null && Net.Online)
+            {
+                Net.Notice("한 판은 아직 혼자 플레이에서만 돼요");
+                return;
+            }
+            MatchDirector director = GetComponent<MatchDirector>();
+            if (director == null)
+            {
+                director = gameObject.AddComponent<MatchDirector>();
+            }
+            director.Game = this;
+            director.StartMatch();
+        }
+
+        /// <summary>맵 고르기 창·로비에서: 혼자면 한 판을 멈추고 그 맵으로, 방장이면 모두 같이.</summary>
+        public void PickMap(LevelKind kind)
+        {
+            if (!(Net != null && Net.Online))
+            {
+                MatchDirector director = GetComponent<MatchDirector>();
+                if (director != null && director.Active)
+                {
+                    director.Stop();
+                }
+            }
+            RequestLevel(kind);
+        }
+
+        /// <summary>Esc 메뉴의 "메인 화면으로": 한 판·방을 그만두고 시작 화면.</summary>
+        private void GoToTitle()
+        {
+            MatchDirector director = GetComponent<MatchDirector>();
+            if (director != null && director.Active)
+            {
+                director.Stop();
+                Build(CurrentKind);
+            }
+            if (Net != null && Net.Online)
+            {
+                Net.LeaveRoom();
+            }
+            EnterGame();
+            ShowMenu(Menu.Title);
+        }
+
+        private static void Quit()
+        {
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
+        }
+
+        /// <summary>창이 모두 닫혀 있을 때만 받는 게임 단축키 (맵·한 판·방 모드·체크포인트).</summary>
+        private void GameHotkeys(Keyboard kb)
+        {
+            for (int i = 0; i < DigitMaps.Length; i++)
+            {
+                if (kb[DigitKeys[i]].wasPressedThisFrame)
+                {
+                    RequestLevel(DigitMaps[i]);
+                    return;
+                }
+            }
+            for (int i = 0; i < FKeyMaps.Length; i++)
+            {
+                if (kb[FKeys[i]].wasPressedThisFrame)
+                {
+                    RequestLevel(FKeyMaps[i]);
+                    return;
+                }
+            }
+            if (kb.mKey.wasPressedThisFrame)
+            {
+                // 한 판 흐름: 레이스 → 생존 → 결승 (봇과 함께, 통과 인원은 RoundRules)
+                StartSoloMatch();
+            }
+            if (kb.rKey.wasPressedThisFrame && _level != null && _player != null)
+            {
+                _level.ForceRespawn(_player);
+            }
+            if (kb.kKey.wasPressedThisFrame)
+            {
+                ToggleRoomMode();
+            }
+        }
+
+        private static readonly Key[] DigitKeys = { Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5, Key.Digit6, Key.Digit7, Key.Digit8 };
+        private static readonly LevelKind[] DigitMaps =
+        {
+            LevelKind.RotatingBelt, LevelKind.SkewerShowdown, LevelKind.SinkRace, LevelKind.SpaceRace,
+            LevelKind.RiceCooker, LevelKind.TeaGarden, LevelKind.FishMarket, LevelKind.Onsen,
+        };
+        private static readonly Key[] FKeys = { Key.F1, Key.F2, Key.F3, Key.F4, Key.F5, Key.F6, Key.F7 };
+        private static readonly LevelKind[] FKeyMaps =
+        {
+            LevelKind.SoySwamp, LevelKind.RamenRapids, LevelKind.DessertFridge, LevelKind.BouncyCastle,
+            LevelKind.LanternBridge, LevelKind.SurfRace, LevelKind.ShariFight,
+        };
+
+        /// <summary>맵 고르기 창·로비 순서 (도움말 목록과 같은 순서).</summary>
+        public static readonly LevelKind[] MenuMaps =
+        {
+            LevelKind.RotatingBelt, LevelKind.SkewerShowdown, LevelKind.SinkRace, LevelKind.SpaceRace,
+            LevelKind.RiceCooker, LevelKind.TeaGarden, LevelKind.FishMarket, LevelKind.Onsen,
+            LevelKind.SoySwamp, LevelKind.RamenRapids, LevelKind.DessertFridge, LevelKind.BouncyCastle,
+            LevelKind.LanternBridge, LevelKind.SurfRace, LevelKind.ShariFight,
+        };
+
+        public static string MapName(LevelKind kind)
+        {
+            int i = System.Array.IndexOf(MenuMaps, kind);
+            return i >= 0 ? MapKeys[i, 1] : kind.ToString();
+        }
+
+        /// <summary>도움말 창의 맵 목록 (키, 이름).</summary>
+        private static readonly string[,] MapKeys =
+        {
+            { "1", "회전 벨트" }, { "2", "꼬치 쇼다운" }, { "3", "설거지통" }, { "4", "우주" }, { "5", "밥솥" },
+            { "6", "찻잎 정원" }, { "7", "수산시장" }, { "8", "온천탕" }, { "F1", "간장 늪" }, { "F2", "라멘 급류" },
+            { "F3", "디저트 냉장고" }, { "F4", "방방 미로" }, { "F5", "등불 다리" }, { "F6", "파도타기" }, { "F7", "샤리싸움" },
+        };
 
         private static void UnlockCursor()
         {
@@ -592,21 +832,6 @@ namespace SushiRun.Runtime
         }
 
         // ───────────── 화면 글씨 (시제품 OnGUI) ─────────────
-
-        private void EnsureStyles()
-        {
-            if (_label != null)
-            {
-                return;
-            }
-            _label = new GUIStyle(GUI.skin.label) { fontSize = 15, richText = true, wordWrap = true };
-            _label.normal.textColor = Color.white;
-            _small = new GUIStyle(_label) { fontSize = 13 };
-            _big = new GUIStyle(GUI.skin.label) { fontSize = 46, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, wordWrap = true };
-            _big.normal.textColor = new Color(1f, 0.97f, 0.88f);
-            _bigShadow = new GUIStyle(_big);
-            _bigShadow.normal.textColor = new Color(0.25f, 0.12f, 0.08f, 0.85f);
-        }
 
         private static string ModeName(MotorMode mode)
         {
@@ -627,107 +852,433 @@ namespace SushiRun.Runtime
 
         private void OnGUI()
         {
-            EnsureStyles();
-            float scale = GameSettings.GuiScale();
-            GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(scale, scale, 1f));
-            float w = Screen.width / scale;
-            float h = Screen.height / scale;
+            UiKit.Ensure();
+            Vector2 size = UiKit.BeginScaled();
+            float w = size.x;
+            float h = size.y;
+            Menu open = OpenMenu;
 
-            // 왼쪽 위: 맵 상태 + 캐릭터 상태 + 조작법
-            GUILayout.BeginArea(new Rect(12f, 12f, Mathf.Min(470f, w - 24f), h - 24f));
-            GUILayout.BeginVertical(GUI.skin.box);
-            if (_level != null)
+            // 가운데 큰 글씨 (떨어짐·탈락·완주) — 창이 열려 있으면 숨겨요
+            if (_level != null && open == Menu.None)
             {
-                GUILayout.Label(_level.StatusText(_player), _label);
+                string center = _level.CenterText(_player);
+                if (!string.IsNullOrEmpty(center))
+                {
+                    UiKit.ShadowLabel(new Rect(0f, h * 0.28f, w, 200f), center, UiKit.Big);
+                }
             }
+
+            // 큰 창(설정·친구와 플레이·도움말)이 열려 있으면 HUD는 그리지 않아요 — 글씨가 겹치지 않게
+            if (open == Menu.Settings || open == Menu.Net || open == Menu.Help || open == Menu.Maps || open == Menu.Pause || open == Menu.Title)
+            {
+                if (open == Menu.Help)
+                {
+                    DrawHelp(w, h);
+                }
+                else if (open == Menu.Maps)
+                {
+                    DrawMaps(w, h);
+                }
+                else if (open == Menu.Pause)
+                {
+                    DrawPause(w, h);
+                }
+                else if (open == Menu.Title)
+                {
+                    DrawTitle(w, h);
+                }
+                return;
+            }
+
+            DrawStatus(w);
+            if (open == Menu.Tuning)
+            {
+                DrawTuning(w, h);
+            }
+            else if (ShowHelp)
+            {
+                DrawHintBar(w, h);
+            }
+        }
+
+        /// <summary>왼쪽 위: 맵 이름·기록 + 공격·스킬 상태.</summary>
+        private void DrawStatus(float w)
+        {
+            if (_level == null)
+            {
+                return;
+            }
+            GUILayout.BeginArea(new Rect(12f, 12f, Mathf.Min(440f, w - 24f), 400f));
+            GUILayout.BeginVertical(UiKit.Card);
+            string status = _level.StatusText(_player);
+            int nl = status.IndexOf('\n');
+            string title = nl >= 0 ? status.Substring(0, nl) : status;
+            string rest = nl >= 0 ? status.Substring(nl + 1) : "";
+            GUILayout.Label("<b>" + title + "</b>", UiKit.Body);
+            if (rest.Length > 0)
+            {
+                GUILayout.Label(rest, UiKit.Sub);
+            }
+            if (_player != null)
+            {
+                string line = "";
+                if (_playerAttack != null)
+                {
+                    float cd = _playerAttack.CooldownRemaining;
+                    line = cd > 0f ? string.Format("공격 {0:0.0}초", cd) : "<color=#8CEB8C>공격 준비</color> " + UiKit.KeyText("F", "");
+                }
+                if (_playerSkill != null && _playerSkill.HasSkill)
+                {
+                    float scd = _playerSkill.CooldownRemaining;
+                    string sname = SkillAbility.NameOf(_playerSkill.Kind);
+                    line += "   " + (scd > 0f ? string.Format("{0} {1:0.0}초", sname, scd) : "<color=#8CEB8C>" + sname + "</color> " + UiKit.KeyText("Q", ""));
+                }
+                if (RoomMode == MatchMode.Skill)
+                {
+                    line += "   <color=#FFBD4D>스킬 모드</color>";
+                }
+                if (line.Length > 0)
+                {
+                    GUILayout.Label(line, UiKit.Body);
+                }
+            }
+            GUILayout.EndVertical();
+            GUILayout.EndArea();
+        }
+
+        /// <summary>아래 왼쪽: 꼭 필요한 조작만 두 줄 (전체는 H 도움말).</summary>
+        private void DrawHintBar(float w, float h)
+        {
+            string l1 = UiKit.KeyText("WASD", "이동") + "   " + UiKit.KeyText("Space", "점프") + "   " + UiKit.KeyText("Shift", "다이브") + "   " + UiKit.KeyText("F", "공격") + "   " + UiKit.KeyText("R", "체크포인트");
+            string l2 = UiKit.KeyText("Esc", "메뉴 (친구와 플레이 · 맵 고르기 · 설정)") + "   " + UiKit.KeyText("H", "도움말");
+            if (Cursor.lockState != CursorLockMode.Locked)
+            {
+                l2 += "   <color=#C9BBA6>화면 클릭 = 마우스 시점</color>";
+            }
+            float bw = Mathf.Min(760f, w - 24f);
+            GUILayout.BeginArea(new Rect(12f, h - 92f, bw, 84f));
+            GUILayout.FlexibleSpace();
+            GUILayout.BeginVertical(UiKit.Card);
+            GUILayout.Label(l1, UiKit.Sub);
+            GUILayout.Label(l2, UiKit.Sub);
+            GUILayout.EndVertical();
+            GUILayout.EndArea();
+        }
+
+        // ───────────── 시작 화면 · Esc 메뉴 · 맵 고르기 ─────────────
+
+        private GUIStyle _bigButton;
+        private GUIStyle _bigPrimary;
+        private GUIStyle _logo;
+        private GUIStyle _uiKitSeen;
+        private Texture2D _titleBg;
+        private Texture2D _titleLogo;
+
+        private void EnsureMenuStyles()
+        {
+            if (_bigButton != null && _uiKitSeen == UiKit.Button)
+            {
+                return;
+            }
+            _uiKitSeen = UiKit.Button;
+            _bigButton = new GUIStyle(UiKit.Button) { fontSize = 20, fixedHeight = 50f, margin = new RectOffset(0, 0, 5, 5) };
+            _bigPrimary = new GUIStyle(UiKit.Primary) { fontSize = 20, fixedHeight = 50f, margin = new RectOffset(0, 0, 5, 5) };
+            _logo = new GUIStyle(UiKit.Big) { fontSize = 72 };
+        }
+
+        private static void Dim(float w, float h, float alpha)
+        {
+            Color c = GUI.color;
+            GUI.color = new Color(0f, 0f, 0f, alpha);
+            GUI.DrawTexture(new Rect(0f, 0f, w, h), Texture2D.whiteTexture);
+            GUI.color = c;
+        }
+
+        private bool BigButton(string text, bool primary = false)
+        {
+            return GUILayout.Button(text, primary ? _bigPrimary : _bigButton);
+        }
+
+        /// <summary>시작 화면: 혼자 연습 · 한 판 · 친구와 하기 · 설정 · 종료.</summary>
+        private void DrawTitle(float w, float h)
+        {
+            EnsureMenuStyles();
+            if (_titleBg == null)
+            {
+                _titleBg = Resources.Load<Texture2D>("Title/title_bg"); // Codex 그림 (원본 C:\hobby\_assets\sushi-run-key-art)
+                _titleLogo = Resources.Load<Texture2D>("Title/logo_ko");
+            }
+            float top = h * 0.06f;
+            float logoH = 110f;
+            if (_titleBg != null)
+            {
+                GUI.DrawTexture(new Rect(0f, 0f, w, h), _titleBg, ScaleMode.ScaleAndCrop); // 화면 비율이 달라도 꽉 채움
+            }
+            else
+            {
+                Dim(w, h, 0.45f);
+            }
+            if (_titleLogo != null)
+            {
+                float lw = logoH * _titleLogo.width / _titleLogo.height;
+                GUI.DrawTexture(new Rect((w - lw) * 0.5f, top, lw, logoH), _titleLogo, ScaleMode.ScaleToFit);
+            }
+            else
+            {
+                UiKit.ShadowLabel(new Rect(0f, top, w, logoH), "스시런", _logo);
+            }
+            UiKit.ShadowLabel(new Rect(0f, top + logoH + 2f, w, 30f), "물리 파티 레이스 · 개발 빌드", UiKit.Center);
+
+            float pw = Mathf.Min(380f, w - 24f);
+            float menuTop = top + logoH + 44f;
+            GUILayout.BeginArea(new Rect((w - pw) * 0.5f, menuTop, pw, h - menuTop - 8f));
+            GUILayout.BeginVertical(UiKit.Panel);
+            if (BigButton("친구와 하기", true))
+            {
+                OpenFrom(Menu.Net, Menu.Title);
+            }
+            if (BigButton("혼자 하기 (봇과 한 판)"))
+            {
+                EnterGame();
+                StartSoloMatch();
+            }
+            if (BigButton("연습 (맵 고르기)"))
+            {
+                OpenFrom(Menu.Maps, Menu.Title);
+            }
+            if (BigButton("설정"))
+            {
+                OpenFrom(Menu.Settings, Menu.Title);
+            }
+            if (BigButton("게임 종료"))
+            {
+                Quit();
+            }
+            GUILayout.EndVertical();
+            GUILayout.EndArea();
+
+            string steam = SteamSession.Online ? "스팀: " + SteamSession.PersonaName : "<color=#FF8C73>스팀 꺼짐</color> — 친구와 하려면 스팀을 켜고 게임을 다시 실행하세요";
+            UiKit.ShadowLabel(new Rect(0f, h - 40f, w, 30f), steam, UiKit.Center);
+        }
+
+        /// <summary>Esc 메뉴. 게임은 멈추지 않아요 (친구와 플레이 중에도 같은 메뉴).</summary>
+        private void DrawPause(float w, float h)
+        {
+            EnsureMenuStyles();
+            Dim(w, h, 0.35f);
+            bool online = Net != null && Net.Online;
+            float pw = Mathf.Min(380f, w - 24f);
+            GUILayout.BeginArea(new Rect((w - pw) * 0.5f, Mathf.Max(8f, h * 0.12f), pw, h - Mathf.Max(16f, h * 0.12f + 8f)));
+            GUILayout.BeginVertical(UiKit.Panel);
+            GUILayout.Label("메뉴", UiKit.Title);
+            GUILayout.Label(MapName(CurrentKind) + (online ? " · 친구와 플레이 중" : ""), UiKit.Sub);
+            GUILayout.Space(6f);
+            if (BigButton("계속하기  (Esc)", true))
+            {
+                EnterGame();
+            }
+            if (BigButton(online ? "방 · 친구 초대" : "친구와 플레이"))
+            {
+                OpenFrom(Menu.Net, Menu.Pause);
+            }
+            if (BigButton("맵 고르기"))
+            {
+                OpenFrom(Menu.Maps, Menu.Pause);
+            }
+            if (BigButton("설정"))
+            {
+                OpenFrom(Menu.Settings, Menu.Pause);
+            }
+            if (BigButton("도움말 · 조작법"))
+            {
+                OpenFrom(Menu.Help, Menu.Pause);
+            }
+            if (BigButton(online ? "방 나가고 메인 화면으로" : "메인 화면으로"))
+            {
+                GoToTitle();
+            }
+            if (BigButton("게임 종료"))
+            {
+                Quit();
+            }
+            GUILayout.EndVertical();
+            GUILayout.EndArea();
+        }
+
+        /// <summary>맵 고르기 · 한 판 (혼자 · 방장).</summary>
+        private void DrawMaps(float w, float h)
+        {
+            EnsureMenuStyles();
+            bool online = Net != null && Net.Online;
+            bool canPick = !online || Net.Session.IsServer;
+            float pw = Mathf.Min(720f, w - 16f);
+            GUILayout.BeginArea(new Rect((w - pw) * 0.5f, 8f, pw, h - 16f), UiKit.Panel);
+            GUILayout.Label("맵 고르기", UiKit.Title);
+            _mapsScroll = GUILayout.BeginScrollView(_mapsScroll, false, false);
+            if (!canPick)
+            {
+                GUILayout.Label("친구와 플레이 중에는 방장이 맵을 골라요.", UiKit.Body);
+            }
+            else
+            {
+                if (!online)
+                {
+                    GUILayout.Label("한 판", UiKit.Section);
+                    if (BigButton("봇과 한 판 하기 (레이스 → 생존 → 결승)", true))
+                    {
+                        EnterGame();
+                        StartSoloMatch();
+                    }
+                }
+                GUILayout.Label(online ? "방 맵 (모두 같이 바뀌어요)" : "연습할 맵", UiKit.Section);
+                const int cols = 3;
+                for (int i = 0; i < MenuMaps.Length; i += cols)
+                {
+                    GUILayout.BeginHorizontal();
+                    for (int c = 0; c < cols; c++)
+                    {
+                        int k = i + c;
+                        if (k >= MenuMaps.Length)
+                        {
+                            GUILayout.Label("", GUILayout.Width((pw - 60f) / cols));
+                            continue;
+                        }
+                        LevelKind kind = MenuMaps[k];
+                        GUIStyle style = kind == CurrentKind ? UiKit.Primary : UiKit.Button;
+                        if (GUILayout.Button(MapName(kind), style, GUILayout.Width((pw - 60f) / cols)))
+                        {
+                            EnterGame();
+                            PickMap(kind);
+                        }
+                    }
+                    GUILayout.EndHorizontal();
+                }
+            }
+            GUILayout.EndScrollView();
+            GUILayout.Space(6f);
+            GUILayout.BeginHorizontal();
+            GUILayout.FlexibleSpace();
+            if (GUILayout.Button("닫기  (Esc)", UiKit.Button, GUILayout.MinWidth(180f)))
+            {
+                Menu back = _returnTo;
+                CloseAllMenus();
+                _returnTo = back;
+            }
+            GUILayout.EndHorizontal();
+            GUILayout.EndArea();
+        }
+
+        /// <summary>H: 전체 조작법 · 맵 목록.</summary>
+        private void DrawHelp(float w, float h)
+        {
+            float pw = Mathf.Min(760f, w - 16f);
+            GUILayout.BeginArea(new Rect((w - pw) * 0.5f, 8f, pw, h - 16f), UiKit.Panel);
+            GUILayout.Label("도움말", UiKit.Title);
+            _helpScroll = GUILayout.BeginScrollView(_helpScroll, false, false);
+
+            GUILayout.Label("움직이기", UiKit.Section);
+            HelpRow("WASD · 방향키", "이동");
+            HelpRow("마우스", "시점 (화면을 클릭하면 잠기고, Esc로 풀어요)");
+            HelpRow("Space", "점프");
+            HelpRow("Shift · E", "다이브");
+            HelpRow("F", "공격 (샤리싸움에서는 밥풀 던지기)");
+            HelpRow("Q", "스킬 (스킬 모드일 때)");
+            HelpRow("R", "체크포인트로 돌아가기");
+
+            GUILayout.Label("맵 고르기 (혼자 · 방장)", UiKit.Section);
+            int rows = (MapKeys.GetLength(0) + 1) / 2;
+            GUILayout.BeginHorizontal();
+            for (int col = 0; col < 2; col++)
+            {
+                GUILayout.BeginVertical(GUILayout.Width((pw - 60f) * 0.5f));
+                for (int r = 0; r < rows; r++)
+                {
+                    int i = col * rows + r;
+                    if (i < MapKeys.GetLength(0))
+                    {
+                        GUILayout.Label(UiKit.KeyText(MapKeys[i, 0], MapKeys[i, 1]), UiKit.Body);
+                    }
+                }
+                GUILayout.EndVertical();
+            }
+            GUILayout.EndHorizontal();
+
+            GUILayout.Label("메뉴", UiKit.Section);
+            HelpRow("M", "한 판 (라운드 3개, 봇과 함께)");
+            HelpRow("N", "친구와 플레이");
+            HelpRow("O", "설정");
+            HelpRow("K", "방 모드 바꾸기 (일반 / 스킬)");
+            HelpRow("F12", "스크린샷");
+            HelpRow("Tab", "튜닝 패널 (개발용)");
+            HelpRow("Esc", "메뉴 열기 · 열린 창 닫기");
+
+            GUILayout.Label("게임패드", UiKit.Section);
+            HelpRow("왼스틱 · 오른스틱", "이동 · 시점");
+            HelpRow("A · X", "점프 · 다이브");
+            HelpRow("LT · Y", "공격");
+            HelpRow("RB", "스킬");
+            HelpRow("Start · Select", "체크포인트 · 튜닝");
+
+            GUILayout.EndScrollView();
+            GUILayout.Space(6f);
+            GUILayout.BeginHorizontal();
+            GUILayout.FlexibleSpace();
+            if (GUILayout.Button("닫기  (H · Esc)", UiKit.Primary, GUILayout.MinWidth(200f)))
+            {
+                _helpOpen = false;
+            }
+            GUILayout.EndHorizontal();
+            GUILayout.EndArea();
+        }
+
+        private static void HelpRow(string key, string what)
+        {
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(key, UiKit.Key, GUILayout.Width(190f));
+            GUILayout.Label(what, UiKit.Body);
+            GUILayout.EndHorizontal();
+        }
+
+        private void DrawTuning(float w, float h)
+        {
+            float pw = Mathf.Min(420f, w - 24f);
+            GUILayout.BeginArea(new Rect(w - pw - 12f, 12f, pw, h - 24f), UiKit.Panel);
+            _scroll = GUILayout.BeginScrollView(_scroll, false, false);
+
+            JellyTuning j = Jelly;
+            MoveTuning m = Move;
+            GUILayout.Label("튜닝 (개발용)", UiKit.Title);
+            GUILayout.Label("플레이어에 바로 반영 · 봇은 시작할 때 값 · Tab/Esc 닫기", UiKit.Sub);
             if (_player != null)
             {
                 Vector3 rv = _player.RelativeVelocity;
                 float speed = new Vector2(rv.x, rv.z).magnitude;
                 GUILayout.Label(string.Format("FPS {0:0} · {1} · {2} · {3:0.0} m/s",
-                    _fps, ModeName(_player.Mode), _player.IsGrounded ? "땅" : "공중", speed), _small);
-                if (_playerAttack != null)
-                {
-                    float cd = _playerAttack.CooldownRemaining;
-                    GUILayout.Label(cd > 0f ? string.Format("공격 대기 {0:0.0}초", cd) : "공격 준비! (F)", _small);
-                }
-                GUILayout.Label(RoomMode == MatchMode.Skill ? "방 모드: 스킬 (K로 변경)" : "방 모드: 일반 (K로 변경)", _small);
-                if (_playerSkill != null && _playerSkill.HasSkill)
-                {
-                    float scd = _playerSkill.CooldownRemaining;
-                    string sname = SkillAbility.NameOf(_playerSkill.Kind);
-                    GUILayout.Label(scd > 0f ? string.Format("스킬 {0} 대기 {1:0.0}초", sname, scd) : string.Format("스킬 {0} 준비! (Q)", sname), _small);
-                }
+                    _fps, ModeName(_player.Mode), _player.IsGrounded ? "땅" : "공중", speed), UiKit.Sub);
             }
-            if (ShowHelp)
-            {
-                GUILayout.Label(
-                    "이동 WASD/방향키 · 시점 마우스 (화면 클릭 = 잠금, Esc = 풀기)\n" +
-                    "점프 Space · 다이브 Shift/E · 공격 F · 스킬 Q (스킬 모드)\n" +
-                    "R 체크포인트로 · 1 회전 벨트 · 2 꼬치 쇼다운 · 3 설거지통 · 4 우주 · 5 밥솥 · 6 찻잎 정원 · 7 수산시장 · 8 온천탕 · F1 간장 늪 · F2 라멘 급류 · F3 디저트 냉장고 · F4 방방 미로 · F5 등불 다리 · F6 파도타기 · F7 샤리싸움 · M 한 판(라운드 3개) · K 방 모드(일반/스킬) · N 친구와 플레이 · O 설정 · Tab 튜닝 · H 도움말 끄기 · F12 스크린샷\n" +
-                    "패드: 왼스틱 이동 · A 점프 · X 다이브 · LT/Y 공격 · RB 스킬 · 오른스틱 시점 · Select 튜닝 · Start 체크포인트",
-                    _small);
-            }
-            GUILayout.EndVertical();
-            GUILayout.EndArea();
+            GUILayout.Label(Profile != null ? "프로필: " + Profile.name : "프로필 없음 (값이 저장되지 않아요)", UiKit.Sub);
 
-            // 가운데 큰 글씨 (떨어짐·탈락·완주)
-            if (_level != null)
-            {
-                string center = _level.CenterText(_player);
-                if (!string.IsNullOrEmpty(center))
-                {
-                    var rect = new Rect(0f, h * 0.28f, w, 200f);
-                    GUI.Label(new Rect(rect.x + 3f, rect.y + 3f, rect.width, rect.height), center, _bigShadow);
-                    GUI.Label(rect, center, _big);
-                }
-            }
-
-            if (_showTuning)
-            {
-                DrawTuning(w, h);
-            }
-            else
-            {
-                GUI.Label(new Rect(w - 160f, h - 58f, 150f, 24f), "O: 설정", _small);
-                GUI.Label(new Rect(w - 160f, h - 34f, 150f, 24f), "Tab: 튜닝 패널", _small);
-            }
-        }
-
-        private void DrawTuning(float w, float h)
-        {
-            float pw = Mathf.Min(370f, w - 24f);
-            GUILayout.BeginArea(new Rect(w - pw - 12f, 12f, pw, h - 24f), GUI.skin.box);
-            _scroll = GUILayout.BeginScrollView(_scroll);
-
-            JellyTuning j = Jelly;
-            MoveTuning m = Move;
-            GUILayout.Label("<b>튜닝</b> — 플레이어에 바로 반영 (봇은 시작할 때 값)", _label);
-            GUILayout.Label(Profile != null ? "프로필: " + Profile.name : "프로필 없음 (값이 저장되지 않아요)", _small);
-
-            GUILayout.Space(6f);
-            GUILayout.Label("<b>쫀득 (JellyTuning)</b>", _label);
+            GUILayout.Label("쫀득 (JellyTuning)", UiKit.Section);
             j.SquashFrequency = Slider("SquashFrequency", j.SquashFrequency, 1f, 8f);
             j.SquashDamping = Slider("SquashDamping (낮을수록 출렁)", j.SquashDamping, 0.05f, 1f);
             j.LandKickPerSpeed = Slider("LandKickPerSpeed (착지 눌림)", j.LandKickPerSpeed, 0f, 2f);
             j.LeanPerAccel = Slider("LeanPerAccel (기울기)", j.LeanPerAccel, 0f, 4f);
             j.ToppingDamping = Slider("ToppingDamping (토핑 출렁)", j.ToppingDamping, 0.05f, 1f);
 
-            GUILayout.Space(6f);
-            GUILayout.Label("<b>이동 (MoveTuning)</b>", _label);
+            GUILayout.Label("이동 (MoveTuning)", UiKit.Section);
             m.RunSpeed = Slider("RunSpeed", m.RunSpeed, 3f, 12f);
             m.JumpSpeed = Slider("JumpSpeed", m.JumpSpeed, 4f, 12f);
             m.DiveForwardSpeed = Slider("DiveForwardSpeed", m.DiveForwardSpeed, 4f, 16f);
             Gravity = Slider("GravityScale (중력 배율)", Gravity, 1f, 4f);
 
             GUILayout.Space(8f);
-            if (GUILayout.Button("기본값으로"))
+            if (GUILayout.Button("기본값으로", UiKit.Button))
             {
                 JsonUtility.FromJsonOverwrite(JsonUtility.ToJson(new JellyTuning()), j);
                 JsonUtility.FromJsonOverwrite(JsonUtility.ToJson(new MoveTuning()), m);
                 Gravity = 2.2f;
             }
-            if (GUILayout.Button("지금 값을 콘솔에 출력"))
+            if (GUILayout.Button("지금 값을 콘솔에 출력", UiKit.Button))
             {
                 Debug.Log("[SushiRun] JellyTuning\n" + JsonUtility.ToJson(j, true));
                 Debug.Log("[SushiRun] MoveTuning\n" + JsonUtility.ToJson(m, true) + "\nGravityScale " + Gravity);
@@ -735,7 +1286,7 @@ namespace SushiRun.Runtime
 #if UNITY_EDITOR
             if (Profile != null)
             {
-                if (GUILayout.Button("프로필 저장 (에셋 파일에 쓰기)"))
+                if (GUILayout.Button("프로필 저장 (에셋 파일에 쓰기)", UiKit.Button))
                 {
                     UnityEditor.EditorUtility.SetDirty(Profile);
                     UnityEditor.AssetDatabase.SaveAssetIfDirty(Profile);
@@ -744,19 +1295,19 @@ namespace SushiRun.Runtime
             }
             else
             {
-                GUILayout.Label("메뉴 SushiRun → Create Tuning Profile로 에셋을 만들면 이 씬의 FeelPrototype에 연결돼요. 다시 Play하면 저장 버튼이 생겨요.", _small);
+                GUILayout.Label("메뉴 SushiRun → Create Tuning Profile로 에셋을 만들면 이 씬의 FeelPrototype에 연결돼요. 다시 Play하면 저장 버튼이 생겨요.", UiKit.Sub);
             }
 #endif
             GUILayout.EndScrollView();
             GUILayout.EndArea();
         }
 
-        private float Slider(string label, float value, float min, float max)
+        private static float Slider(string label, float value, float min, float max)
         {
+            GUILayout.Label(label, UiKit.Sub);
             GUILayout.BeginHorizontal();
-            GUILayout.Label(label, _small, GUILayout.Width(190f));
-            float v = GUILayout.HorizontalSlider(value, min, max, GUILayout.Width(110f));
-            GUILayout.Label(v.ToString("0.00"), _small, GUILayout.Width(44f));
+            float v = GUILayout.HorizontalSlider(value, min, max, UiKit.Slider, UiKit.Thumb);
+            GUILayout.Label(v.ToString("0.00"), UiKit.Body, GUILayout.Width(56f));
             GUILayout.EndHorizontal();
             return v;
         }

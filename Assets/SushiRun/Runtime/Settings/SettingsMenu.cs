@@ -1,20 +1,19 @@
-// 설정 화면 (O 키) — 시제품 OnGUI. 화면 모드·해상도는 [화면 적용] 뒤 15초 안에 [유지]를 안 누르면 되돌려요.
+// 설정 화면 (O 키) — 시제품 OnGUI. 바꾸면 바로 적용되고 자동 저장돼요.
+// 화면 모드·해상도만 [화면 적용] 뒤 15초 안에 [유지]를 안 누르면 되돌려요.
+// 열고 닫기·Esc는 FeelPrototype이 한곳에서 처리해요 (다른 창과 겹치지 않게).
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace SushiRun.Runtime
 {
     public sealed class SettingsMenu : MonoBehaviour
     {
         private const float ConfirmSeconds = 15f;
+        private const float AutoSaveDelay = 0.4f;
 
         public bool IsOpen { get; private set; }
 
         private Vector2 _scroll;
-        private GUIStyle _label;
-        private GUIStyle _small;
-        private GUIStyle _title;
 
         // 화면: 고르는 중 (적용 전)
         private FullScreenMode _pendingMode;
@@ -27,8 +26,27 @@ namespace SushiRun.Runtime
         private FullScreenMode _prevMode;
         private Vector2Int _prevRes;
 
-        private static readonly FullScreenMode[] Modes = { FullScreenMode.ExclusiveFullScreen, FullScreenMode.FullScreenWindow, FullScreenMode.Windowed };
-        private static readonly float[] UiScales = { 0f, 0.5f, 0.6f, 0.75f, 0.9f, 1.25f, 1.5f };
+        // 자동 저장
+        private string _savedSig;
+        private float _saveAt = -1f;
+        private float _savedNoticeUntil;
+
+        // 화면 구조를 바꾸는 버튼은 OnGUI 이벤트 도중이 아니라 다음 Update에서 처리해요
+        // (같은 이벤트 안에서 컨트롤 수가 바뀌면 IMGUI가 레이아웃 예외를 내요)
+        private System.Action _deferred;
+
+        private static readonly FullScreenMode[] WindowsModes = { FullScreenMode.ExclusiveFullScreen, FullScreenMode.FullScreenWindow, FullScreenMode.Windowed };
+        // macOS는 독점 전체 화면이 없어요
+        private static readonly FullScreenMode[] MacModes = { FullScreenMode.FullScreenWindow, FullScreenMode.Windowed };
+        private static readonly float[] UiScales = { 0f, 0.75f, 0.9f, 1.1f, 1.25f, 1.5f };
+
+        private static bool IsMac => Application.platform == RuntimePlatform.OSXPlayer || Application.platform == RuntimePlatform.OSXEditor;
+        private static FullScreenMode[] Modes => IsMac ? MacModes : WindowsModes;
+
+        private void Start()
+        {
+            _savedSig = GameSettings.Signature();
+        }
 
         public void Toggle()
         {
@@ -42,9 +60,10 @@ namespace SushiRun.Runtime
             }
         }
 
-        private void Open()
+        public void Open()
         {
             IsOpen = true;
+            _scroll = Vector2.zero;
             _pendingMode = GameSettings.ScreenMode;
             _pendingRes = new Vector2Int(GameSettings.Width, GameSettings.Height);
             RebuildResList();
@@ -52,34 +71,58 @@ namespace SushiRun.Runtime
             Cursor.visible = true;
         }
 
-        private void Close()
+        public void Close()
         {
             if (_confirming)
             {
                 KeepDisplay(); // 닫으면 지금 화면 유지
             }
             IsOpen = false;
+            SaveNow();
+        }
+
+        private void SaveNow()
+        {
             GameSettings.Save();
+            _savedSig = GameSettings.Signature();
+            _saveAt = -1f;
+        }
+
+        private void OnApplicationQuit()
+        {
+            GameSettings.Save(); // 설정 창을 연 채로 게임을 꺼도 저장
         }
 
         private void Update()
         {
-            Keyboard kb = Keyboard.current;
-            if (kb != null)
+            if (_deferred != null)
             {
-                if (kb.oKey.wasPressedThisFrame)
-                {
-                    Toggle();
-                }
-                else if (IsOpen && kb.escapeKey.wasPressedThisFrame)
-                {
-                    Close();
-                }
+                System.Action a = _deferred;
+                _deferred = null;
+                a();
             }
 
             if (_confirming && Time.unscaledTime >= _confirmUntil)
             {
                 RevertDisplay();
+            }
+
+            // 바뀐 값은 잠깐 뒤 자동 저장 (슬라이더를 끄는 동안 매 프레임 쓰지 않게)
+            if (!_confirming)
+            {
+                string sig = GameSettings.Signature();
+                if (sig != _savedSig)
+                {
+                    if (_saveAt < 0f)
+                    {
+                        _saveAt = Time.unscaledTime + AutoSaveDelay;
+                    }
+                    else if (Time.unscaledTime >= _saveAt)
+                    {
+                        SaveNow();
+                        _savedNoticeUntil = Time.unscaledTime + 1.5f;
+                    }
+                }
             }
 
 #if !UNITY_EDITOR
@@ -91,7 +134,6 @@ namespace SushiRun.Runtime
                 GameSettings.Width = Screen.width;
                 GameSettings.Height = Screen.height;
                 _pendingRes = new Vector2Int(Screen.width, Screen.height);
-                GameSettings.Save();
             }
 #endif
         }
@@ -117,7 +159,7 @@ namespace SushiRun.Runtime
         private void KeepDisplay()
         {
             _confirming = false;
-            GameSettings.Save();
+            SaveNow();
         }
 
         private void RevertDisplay()
@@ -130,6 +172,18 @@ namespace SushiRun.Runtime
             _pendingRes = _prevRes;
             GameSettings.ApplyDisplay();
             RebuildResList();
+        }
+
+        private void ResetAll()
+        {
+            GameSettings.ResetToDefaults();
+            GameSettings.ApplyAll();
+            _confirming = false;
+            _pendingMode = GameSettings.ScreenMode;
+            _pendingRes = new Vector2Int(GameSettings.Width, GameSettings.Height);
+            RebuildResList();
+            SaveNow();
+            _savedNoticeUntil = Time.unscaledTime + 1.5f;
         }
 
         private void RebuildResList()
@@ -165,54 +219,48 @@ namespace SushiRun.Runtime
 
         // ───────────── 화면 (OnGUI) ─────────────
 
-        private void EnsureStyles()
-        {
-            if (_label != null)
-            {
-                return;
-            }
-            _label = new GUIStyle(GUI.skin.label) { fontSize = 15, richText = true, wordWrap = true };
-            _label.normal.textColor = Color.white;
-            _small = new GUIStyle(_label) { fontSize = 13 };
-            _small.normal.textColor = new Color(0.85f, 0.85f, 0.85f);
-            _title = new GUIStyle(_label) { fontSize = 20, fontStyle = FontStyle.Bold };
-        }
-
         private void OnGUI()
         {
             if (!IsOpen && !_confirming)
             {
                 return;
             }
-            EnsureStyles();
-            float scale = GameSettings.GuiScale();
-            GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(scale, scale, 1f));
-            float w = Screen.width / scale;
-            float h = Screen.height / scale;
-            GUI.depth = -10;
+            UiKit.Ensure();
+            GUI.depth = -10; // 다른 시제품 글씨보다 위
+            Vector2 size = UiKit.BeginScaled();
+            float w = size.x;
+            float h = size.y;
 
             if (!IsOpen)
             {
-                DrawConfirm(new Rect(w * 0.5f - 200f, 12f, 400f, 90f));
+                GUILayout.BeginArea(new Rect(w * 0.5f - 230f, 12f, 460f, 120f), UiKit.Panel);
+                DrawConfirmInline();
+                GUILayout.EndArea();
                 return;
             }
 
-            float pw = Mathf.Min(520f, w - 16f);
+            float pw = Mathf.Min(640f, w - 16f);
             float ph = h - 16f;
-            GUILayout.BeginArea(new Rect((w - pw) * 0.5f, 8f, pw, ph), GUI.skin.box);
-            GUILayout.Label("설정", _title);
-            _scroll = GUILayout.BeginScrollView(_scroll);
+            GUILayout.BeginArea(new Rect((w - pw) * 0.5f, 8f, pw, ph), UiKit.Panel);
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("설정", UiKit.Title);
+            GUILayout.FlexibleSpace();
+            bool saved = Time.unscaledTime < _savedNoticeUntil;
+            GUILayout.Label(saved ? "<color=#8CEB8C>저장됨 ✓</color>" : "바꾸면 바로 저장돼요", UiKit.Sub, GUILayout.ExpandWidth(false));
+            GUILayout.EndHorizontal();
+            _scroll = GUILayout.BeginScrollView(_scroll, false, false);
 
             Section("화면");
-            int mi = System.Array.IndexOf(Modes, _pendingMode);
+            FullScreenMode[] modes = Modes;
+            int mi = System.Array.IndexOf(modes, _pendingMode);
             if (mi < 0)
             {
-                mi = 1;
+                mi = System.Array.IndexOf(modes, FullScreenMode.FullScreenWindow);
             }
-            int nmi = Choice("화면 모드", mi, Modes.Length, i => ModeName(Modes[i]));
+            int nmi = Choice("화면 모드", mi, modes.Length, i => ModeName(modes[i]));
             if (nmi != mi)
             {
-                _pendingMode = Modes[nmi];
+                _pendingMode = modes[nmi];
                 RebuildResList();
             }
             int ri = Mathf.Max(0, _resList.IndexOf(_pendingRes));
@@ -223,21 +271,18 @@ namespace SushiRun.Runtime
             }
             bool changed = _pendingMode != GameSettings.ScreenMode || _pendingRes != new Vector2Int(GameSettings.Width, GameSettings.Height);
             GUI.enabled = changed && !_confirming;
-            if (GUILayout.Button("화면 적용"))
+            if (GUILayout.Button(changed ? "화면 적용" : "화면 적용 (바뀐 것 없음)", UiKit.Button))
             {
-                ApplyDisplay();
+                _deferred = ApplyDisplay;
             }
             GUI.enabled = true;
-            if (_confirming)
-            {
-                DrawConfirmInline();
-            }
+            DrawConfirmRow();
 #if UNITY_EDITOR
-            GUILayout.Label("에디터에서는 화면 모드·크기가 바뀌지 않아요 (빌드에서 확인).", _small);
+            Hint("에디터에서는 화면 모드·크기가 바뀌지 않아요 (빌드에서 확인).");
 #else
-            GUILayout.Label("창 모드에서는 창 모서리를 끌어서도 크기를 바꿀 수 있어요.", _small);
+            Hint("창 모드에서는 창 모서리를 끌어서도 크기를 바꿀 수 있어요.");
 #endif
-            bool vs = Toggle("수직 동기화", GameSettings.VSync);
+            bool vs = OnOff("수직 동기화", GameSettings.VSync);
             if (vs != GameSettings.VSync)
             {
                 GameSettings.VSync = vs;
@@ -256,10 +301,7 @@ namespace SushiRun.Runtime
                 GameSettings.FpsLimit = GameSettings.FpsChoices[nfi];
                 GameSettings.ApplyFrameRate();
             }
-            if (GameSettings.VSync)
-            {
-                GUILayout.Label("수직 동기화가 켜져 있으면 모니터 주사율에 맞춰요.", _small);
-            }
+            Hint(GameSettings.VSync ? "수직 동기화가 켜져 있으면 모니터 주사율에 맞춰요." : " ");
 
             Section("그래픽");
             float rs = Slider("렌더 해상도", GameSettings.RenderScale, 0.5f, 1f, v => Mathf.RoundToInt(v * 100f) + "%");
@@ -269,7 +311,7 @@ namespace SushiRun.Runtime
                 ai = 0;
             }
             int nai = Choice("안티에일리어싱", ai, GameSettings.MsaaChoices.Length, i => GameSettings.MsaaChoices[i] <= 1 ? "끔" : GameSettings.MsaaChoices[i] + "x");
-            float sd = Slider("그림자 거리", GameSettings.ShadowDistance, 0f, 150f, v => v < 1f ? "그림자 끔" : Mathf.RoundToInt(v) + " m");
+            float sd = Slider("그림자 거리", GameSettings.ShadowDistance, 0f, 150f, v => v < 1f ? "끔" : Mathf.RoundToInt(v) + " m");
             if (!Mathf.Approximately(rs, GameSettings.RenderScale) || nai != ai || !Mathf.Approximately(sd, GameSettings.ShadowDistance))
             {
                 GameSettings.RenderScale = Mathf.Round(rs * 20f) / 20f; // 5% 단위
@@ -282,7 +324,7 @@ namespace SushiRun.Runtime
             Section("조작");
             GameSettings.MouseSensitivity = Mathf.Round(Slider("마우스 감도", GameSettings.MouseSensitivity, 0.1f, 3f, v => v.ToString("0.0") + "x") * 10f) / 10f;
             GameSettings.PadSensitivity = Mathf.Round(Slider("패드 시점 감도", GameSettings.PadSensitivity, 0.1f, 3f, v => v.ToString("0.0") + "x") * 10f) / 10f;
-            GameSettings.InvertY = Toggle("시점 상하 반전", GameSettings.InvertY);
+            GameSettings.InvertY = OnOff("시점 상하 반전", GameSettings.InvertY);
 
             Section("소리");
             float vol = Slider("전체 음량", GameSettings.MasterVolume, 0f, 1f, v => Mathf.RoundToInt(v * 100f) + "%");
@@ -291,76 +333,100 @@ namespace SushiRun.Runtime
                 GameSettings.MasterVolume = Mathf.Round(vol * 20f) / 20f;
                 GameSettings.ApplyAudio();
             }
-            GUILayout.Label("효과음·배경음은 아직 없어요 (들어오면 이 값을 따라요).", _small);
+            Hint("효과음·배경음은 아직 없어요 (들어오면 이 값을 따라요).");
 
             Section("화면 글씨");
-            int ui = System.Array.IndexOf(UiScales, GameSettings.UiScale);
-            if (ui < 0)
-            {
-                ui = 0;
-            }
+            int ui = NearestScale(GameSettings.UiScale);
             int nui = Choice("글씨 크기", ui, UiScales.Length, i => UiScales[i] <= 0f ? "자동" : Mathf.RoundToInt(UiScales[i] * 100f) + "%");
-            GameSettings.UiScale = UiScales[nui];
-            GUILayout.Label("작은 창에서는 50~75%가 잘 맞아요.", _small);
+            if (nui != ui)
+            {
+                float next = UiScales[nui];
+                _deferred = () => GameSettings.UiScale = next; // 배율이 바뀌면 레이아웃이 달라져서 다음 프레임에
+            }
+            Hint("작은 창에서 글씨가 넘치면 75~90%로 줄여요.");
 
             GUILayout.EndScrollView();
+            GUILayout.Space(6f);
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("기본값으로"))
+            if (GUILayout.Button("기본값으로", UiKit.Button, GUILayout.Width(150f)))
             {
-                GameSettings.ResetToDefaults();
-                GameSettings.ApplyAll();
-                _confirming = false;
-                _pendingMode = GameSettings.ScreenMode;
-                _pendingRes = new Vector2Int(GameSettings.Width, GameSettings.Height);
-                RebuildResList();
+                _deferred = ResetAll;
             }
-            if (GUILayout.Button("닫기 (O / Esc)"))
+            GUILayout.FlexibleSpace();
+            if (GUILayout.Button("저장하고 닫기  (O · Esc)", UiKit.Primary, GUILayout.MinWidth(240f)))
             {
-                Close();
+                _deferred = Close;
             }
             GUILayout.EndHorizontal();
             GUILayout.EndArea();
         }
 
-        private void DrawConfirm(Rect r)
+        /// <summary>적용 확인 줄. _confirming은 Update에서만 바뀌어서 한 프레임 안에서는 컨트롤 수가 같아요.</summary>
+        private void DrawConfirmRow()
         {
-            GUILayout.BeginArea(r, GUI.skin.box);
+            if (!_confirming)
+            {
+                return;
+            }
             DrawConfirmInline();
-            GUILayout.EndArea();
         }
 
         private void DrawConfirmInline()
         {
             float left = Mathf.Max(0f, _confirmUntil - Time.unscaledTime);
-            GUILayout.Label(string.Format("이 화면을 유지할까요? {0:0}초 뒤 되돌려요.", Mathf.Ceil(left)), _label);
+            GUILayout.Label(string.Format("이 화면을 유지할까요? <color=#FFBD4D>{0:0}초</color> 뒤 되돌려요.", Mathf.Ceil(left)), UiKit.Body);
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("유지"))
+            if (GUILayout.Button("유지", UiKit.Primary))
             {
-                KeepDisplay();
+                _deferred = KeepDisplay;
             }
-            if (GUILayout.Button("되돌리기"))
+            if (GUILayout.Button("되돌리기", UiKit.Button))
             {
-                RevertDisplay();
+                _deferred = RevertDisplay;
             }
             GUILayout.EndHorizontal();
         }
 
-        private void Section(string title)
+        /// <summary>예전 버전에 저장된 배율(50%·60%)도 가장 가까운 칸으로 보여요.</summary>
+        private static int NearestScale(float v)
         {
-            GUILayout.Space(8f);
-            GUILayout.Label("<b>" + title + "</b>", _label);
+            if (v <= 0f)
+            {
+                return 0;
+            }
+            int best = 1;
+            for (int i = 1; i < UiScales.Length; i++)
+            {
+                if (Mathf.Abs(UiScales[i] - v) < Mathf.Abs(UiScales[best] - v))
+                {
+                    best = i;
+                }
+            }
+            return best;
         }
 
-        private int Choice(string label, int index, int count, System.Func<int, string> name)
+        private static void Section(string title)
+        {
+            GUILayout.Label(title, UiKit.Section);
+        }
+
+        private static void Hint(string text)
+        {
+            GUILayout.Label(text, UiKit.Sub);
+        }
+
+        private const float LabelWidth = 170f;
+
+        private static int Choice(string label, int index, int count, System.Func<int, string> name)
         {
             GUILayout.BeginHorizontal();
-            GUILayout.Label(label, _small, GUILayout.Width(130f));
-            if (GUILayout.Button("◀", GUILayout.Width(32f)))
+            GUILayout.Label(label, UiKit.Body, GUILayout.Width(LabelWidth));
+            if (GUILayout.Button("‹", UiKit.Arrow))
             {
                 index = (index - 1 + count) % count;
             }
-            GUILayout.Label(name(index), _label, GUILayout.MinWidth(120f));
-            if (GUILayout.Button("▶", GUILayout.Width(32f)))
+            GUILayout.Label(name(index), UiKit.Center, GUILayout.MinWidth(150f), GUILayout.Height(38f));
+            if (GUILayout.Button("›", UiKit.Arrow))
             {
                 index = (index + 1) % count;
             }
@@ -368,21 +434,22 @@ namespace SushiRun.Runtime
             return index;
         }
 
-        private float Slider(string label, float value, float min, float max, System.Func<float, string> text)
+        private static float Slider(string label, float value, float min, float max, System.Func<float, string> text)
         {
             GUILayout.BeginHorizontal();
-            GUILayout.Label(label, _small, GUILayout.Width(130f));
-            value = GUILayout.HorizontalSlider(value, min, max, GUILayout.MinWidth(120f));
-            GUILayout.Label(text(value), _small, GUILayout.Width(80f));
+            GUILayout.Label(label, UiKit.Body, GUILayout.Width(LabelWidth));
+            value = GUILayout.HorizontalSlider(value, min, max, UiKit.Slider, UiKit.Thumb, GUILayout.MinWidth(150f));
+            GUILayout.Label(text(value), UiKit.Body, GUILayout.Width(80f));
             GUILayout.EndHorizontal();
             return value;
         }
 
-        private bool Toggle(string label, bool value)
+        private static bool OnOff(string label, bool value)
         {
             GUILayout.BeginHorizontal();
-            GUILayout.Label(label, _small, GUILayout.Width(130f));
-            value = GUILayout.Toggle(value, value ? " 켜짐" : " 꺼짐");
+            GUILayout.Label(label, UiKit.Body, GUILayout.Width(LabelWidth));
+            value = GUILayout.Toggle(value, value ? "켜짐" : "꺼짐", UiKit.Toggle);
+            GUILayout.FlexibleSpace();
             GUILayout.EndHorizontal();
             return value;
         }
@@ -392,11 +459,11 @@ namespace SushiRun.Runtime
             switch (m)
             {
                 case FullScreenMode.ExclusiveFullScreen:
-                    return "전체 화면";
+                    return "전체 화면 (독점)";
                 case FullScreenMode.Windowed:
                     return "창 모드";
                 default:
-                    return "테두리 없는 전체 화면";
+                    return IsMac ? "전체 화면" : "테두리 없는 전체 화면";
             }
         }
     }
