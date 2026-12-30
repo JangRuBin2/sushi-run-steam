@@ -233,20 +233,20 @@ namespace SushiRun.Runtime
 
             if (!IsOpen)
             {
-                GUILayout.BeginArea(new Rect(w * 0.5f - 230f, 12f, 460f, 120f), UiKit.Panel);
+                GUILayout.BeginArea(new Rect(w * 0.5f - 240f, 20f, 480f, 140f), UiKit.Panel);
                 DrawConfirmInline();
                 GUILayout.EndArea();
                 return;
             }
 
-            float pw = Mathf.Min(640f, w - 16f);
-            float ph = h - 16f;
-            GUILayout.BeginArea(new Rect((w - pw) * 0.5f, 8f, pw, ph), UiKit.Panel);
+            float pw = Mathf.Min(720f, w - 32f);
+            float ph = Mathf.Min(820f, h - 40f);
+            GUILayout.BeginArea(new Rect((w - pw) * 0.5f, (h - ph) * 0.5f, pw, ph), UiKit.Panel);
             GUILayout.BeginHorizontal();
             GUILayout.Label("설정", UiKit.Title);
             GUILayout.FlexibleSpace();
             bool saved = Time.unscaledTime < _savedNoticeUntil;
-            GUILayout.Label(saved ? "<color=#8CEB8C>저장됨 ✓</color>" : "바꾸면 바로 저장돼요", UiKit.Sub, GUILayout.ExpandWidth(false));
+            GUILayout.Label(saved ? "<color=" + UiKit.TagGood + ">저장됨 ✓</color>" : "바꾸면 바로 저장돼요", UiKit.Sub, GUILayout.ExpandWidth(false));
             GUILayout.EndHorizontal();
             _scroll = GUILayout.BeginScrollView(_scroll, false, false);
 
@@ -374,7 +374,7 @@ namespace SushiRun.Runtime
         private void DrawConfirmInline()
         {
             float left = Mathf.Max(0f, _confirmUntil - Time.unscaledTime);
-            GUILayout.Label(string.Format("이 화면을 유지할까요? <color=#FFBD4D>{0:0}초</color> 뒤 되돌려요.", Mathf.Ceil(left)), UiKit.Body);
+            GUILayout.Label(string.Format("이 화면을 유지할까요? <color=" + UiKit.TagOrange + ">{0:0}초</color> 뒤 되돌려요.", Mathf.Ceil(left)), UiKit.Body);
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("유지", UiKit.Primary))
             {
@@ -419,13 +419,13 @@ namespace SushiRun.Runtime
 
         private static int Choice(string label, int index, int count, System.Func<int, string> name)
         {
-            GUILayout.BeginHorizontal();
-            GUILayout.Label(label, UiKit.Body, GUILayout.Width(LabelWidth));
+            GUILayout.BeginHorizontal(UiKit.Row);
+            GUILayout.Label(label, UiKit.RowLabel, GUILayout.Width(LabelWidth));
             if (GUILayout.Button("‹", UiKit.Arrow))
             {
                 index = (index - 1 + count) % count;
             }
-            GUILayout.Label(name(index), UiKit.Center, GUILayout.MinWidth(150f), GUILayout.Height(38f));
+            GUILayout.Label(name(index), UiKit.Center, GUILayout.MinWidth(150f), GUILayout.Height(42f));
             if (GUILayout.Button("›", UiKit.Arrow))
             {
                 index = (index + 1) % count;
@@ -436,20 +436,20 @@ namespace SushiRun.Runtime
 
         private static float Slider(string label, float value, float min, float max, System.Func<float, string> text)
         {
-            GUILayout.BeginHorizontal();
-            GUILayout.Label(label, UiKit.Body, GUILayout.Width(LabelWidth));
+            GUILayout.BeginHorizontal(UiKit.Row);
+            GUILayout.Label(label, UiKit.RowLabel, GUILayout.Width(LabelWidth));
             value = GUILayout.HorizontalSlider(value, min, max, UiKit.Slider, UiKit.Thumb, GUILayout.MinWidth(150f));
-            GUILayout.Label(text(value), UiKit.Body, GUILayout.Width(80f));
+            GUILayout.Label(text(value), UiKit.Center, GUILayout.Width(80f), GUILayout.Height(42f));
             GUILayout.EndHorizontal();
             return value;
         }
 
         private static bool OnOff(string label, bool value)
         {
-            GUILayout.BeginHorizontal();
-            GUILayout.Label(label, UiKit.Body, GUILayout.Width(LabelWidth));
-            value = GUILayout.Toggle(value, value ? "켜짐" : "꺼짐", UiKit.Toggle);
+            GUILayout.BeginHorizontal(UiKit.Row);
+            GUILayout.Label(label, UiKit.RowLabel, GUILayout.Width(LabelWidth));
             GUILayout.FlexibleSpace();
+            value = GUILayout.Toggle(value, value ? "켜짐" : "꺼짐", UiKit.Toggle);
             GUILayout.EndHorizontal();
             return value;
         }

@@ -438,6 +438,7 @@ namespace SushiRun.Runtime
                 return;
             }
             UiKit.Ensure();
+            GUI.depth = -1; // 캐릭터 이름표보다 앞
             Vector2 size = UiKit.BeginScaled();
             float w = size.x;
             float h = size.y;
@@ -465,19 +466,22 @@ namespace SushiRun.Runtime
         private void DrawPlaces(float w, float y)
         {
             int[] ids = _view.Ids ?? new int[0];
+            float pw = Mathf.Min(420f, w - 24f);
+            GUI.Box(new Rect((w - pw) * 0.5f, y, pw, _view.Total * 32f + 84f), GUIContent.none, UiKit.Panel);
+            y += 20f;
             for (int place = 1; place <= _view.Total; place++)
             {
                 for (int i = 0; i < ids.Length; i++)
                 {
                     if (PlaceOf(ids[i]) == place)
                     {
-                        string me = ids[i] == Session.LocalId ? "  ← 나" : "";
-                        UiKit.ShadowLabel(new Rect(0f, y, w, 28f), place + "등  " + Play.NameOf(ids[i]) + me, UiKit.Center);
-                        y += 28f;
+                        string me = ids[i] == Session.LocalId ? "  <color=" + UiKit.TagOrange + ">← 나</color>" : "";
+                        GUI.Label(new Rect(0f, y, w, 32f), place + "등  " + Play.NameOf(ids[i]) + me, UiKit.Center);
+                        y += 32f;
                     }
                 }
             }
-            UiKit.ShadowLabel(new Rect(0f, y + 8f, w, 28f), Session.IsServer ? "M: 새 판" : "방장이 새 판을 시작하길 기다려요", UiKit.Center);
+            GUI.Label(new Rect(0f, y + 10f, w, 32f), Session.IsServer ? "<color=" + UiKit.TagOrange + ">M</color>  새 판" : "<color=" + UiKit.TagSoft + ">방장이 새 판을 시작하길 기다려요</color>", UiKit.Center);
         }
     }
 }

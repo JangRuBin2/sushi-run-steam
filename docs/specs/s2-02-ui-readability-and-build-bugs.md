@@ -63,7 +63,7 @@ status: in-review
 ## 5. 이번에 안 한 것 (다음 후보)
 | # | 내용 | 이유 |
 |---|---|---|
-| N-1 | 한글 글꼴 넣기 (예: Pretendard, OFL) | 지금은 OS 글꼴(Windows 맑은 고딕, Mac 애플 SD 고딕)로 대신 그려져서 PC마다 모양이 달라요. 글꼴 파일 추가는 사용자 결정 |
+| N-1 | 한글 글꼴 넣기 (예: Pretendard, OFL) | 지금은 OS 글꼴(Windows 맑은 고딕, Mac 애플 SD 고딕)로 대신 그려져서 PC마다 모양이 달라요. 글꼴 파일 추가는 사용자 결정 → **넣음 (2026-12-30, Pretendard, [`s2-04`](s2-04-menu-ui-refresh.md))** |
 | N-2 | 게임패드로 메뉴 열기·고르기 | IMGUI는 패드 포커스 이동이 없어요. 진짜 UI(UI Toolkit/uGUI)로 옮길 때 같이 |
 | N-3 | 진짜 UI로 옮기기 (OnGUI → UI Toolkit) | 시제품 OnGUI는 ART-DIRECTION 품질 기준에 못 미쳐요. 3단계 전에 |
 | N-4 | 회사 이름 `DefaultCompany` · Mac 번들 ID `com.unity.template.urp-blank` | 바꾸면 저장 위치가 바뀌어 **설정이 초기화**돼요. 본인 App ID 받을 때 같이 |

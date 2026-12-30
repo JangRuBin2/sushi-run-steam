@@ -259,7 +259,8 @@ namespace SushiRun.Runtime
             }
             // 설정·친구와 플레이·도움말이 열려 있으면 그 창이 화면을 덮어요
             FeelPrototype.Menu open = Game != null ? Game.OpenMenu : FeelPrototype.Menu.None;
-            if (open == FeelPrototype.Menu.Settings || open == FeelPrototype.Menu.Net || open == FeelPrototype.Menu.Help)
+            if (open == FeelPrototype.Menu.Settings || open == FeelPrototype.Menu.Net || open == FeelPrototype.Menu.Help
+                || open == FeelPrototype.Menu.Pause || open == FeelPrototype.Menu.Maps || open == FeelPrototype.Menu.Title)
             {
                 return;
             }
