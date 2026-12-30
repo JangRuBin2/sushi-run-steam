@@ -56,6 +56,14 @@ namespace SushiRun.Runtime
                 game.OpenFrom(m, fromTitle ? FeelPrototype.Menu.Title : FeelPrototype.Menu.None);
                 yield return new WaitForSecondsRealtime(0.4f);
                 yield return Save(m.ToString().ToLowerInvariant());
+                for (int t = 1; t < 4 && (m == FeelPrototype.Menu.Settings || m == FeelPrototype.Menu.Help); t++)
+                {
+                    game.HelpTab = t;
+                    FindAnyObjectByType<SettingsMenu>().Tab = t;
+                    yield return new WaitForSecondsRealtime(0.2f);
+                    yield return Save(m.ToString().ToLowerInvariant() + t);
+                }
+                game.HelpTab = 0;
             }
             game.EnterGame();
             yield return new WaitForSecondsRealtime(0.5f);

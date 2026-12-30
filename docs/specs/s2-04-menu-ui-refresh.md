@@ -1,10 +1,12 @@
 # s2-04 메뉴·시작 화면 새 디자인
 
 - 배경: 사용자 "메뉴나 시작화면 UI가 너무 끔찍하다" (2026-12-30).
-- 기준: [`concept-draw-ui.png`](../reference/concept-draw-ui.png) — 흰 둥근 패널, 남색 글씨, 아래 턱이 있는 노란 버튼, 게임 위 표시는 짙은 남색 카드.
+- 1차(#41)는 콘셉트 시트의 흰 패널 + 남색 글씨였는데 "게임 외 설정이나 기타 UI가 너무 어색하다" → 따뜻한 시작 화면 그림 위에서 웹 설정 페이지처럼 보임.
+- 2차 기준: **로고와 같은 재질** — 밥색 바탕, 굵은 갈색 외곽선, 빨간 제목 팻말, 노란 버튼, 게임 위 표시는 간장색 카드.
 
 ## 정한 것
 - 스타일은 모두 `Runtime/UI/UiKit.cs` 한곳에. 화면 코드에서 색을 직접 쓰지 않고 `UiKit`의 스타일·태그 색을 써요.
+- 창은 `UiKit.BeginPanel`/`EndPanel`로 (제목 팻말 + 오른쪽 위 닫기). 항목이 많으면 스크롤 대신 `UiKit.Tabs`.
 - 글꼴: Pretendard SemiBold·ExtraBold (OFL, 사용자 결정). `Resources/Fonts/`, 라이선스 파일 포함.
 - 리니어 색 공간에서 IMGUI가 **글씨 색만** 한 번 더 어둡게 바꿔요 → `UiKit`에서 미리 보정.
 - 맵 사진: `Resources/MapThumbs/<LevelKind>.jpg` (480×270, `MapShot.Ads` 캡처를 줄인 것). 맵 모양이 크게 바뀌면 다시 찍어요.

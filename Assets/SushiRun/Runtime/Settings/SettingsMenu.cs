@@ -14,6 +14,8 @@ namespace SushiRun.Runtime
         public bool IsOpen { get; private set; }
 
         private Vector2 _scroll;
+        public int Tab; // 0 화면 · 1 그래픽 · 2 조작 · 3 소리와 글씨
+        private static readonly string[] TabNames = { "화면", "그래픽", "조작", "소리 · 글씨" };
 
         // 화면: 고르는 중 (적용 전)
         private FullScreenMode _pendingMode;
@@ -239,18 +241,52 @@ namespace SushiRun.Runtime
                 return;
             }
 
-            float pw = Mathf.Min(720f, w - 32f);
-            float ph = Mathf.Min(820f, h - 40f);
-            GUILayout.BeginArea(new Rect((w - pw) * 0.5f, (h - ph) * 0.5f, pw, ph), UiKit.Panel);
+            if (UiKit.BeginPanel(w, h, 720f, 580f, "설정", true))
+            {
+                _deferred = Close;
+            }
+            int tab = UiKit.Tabs(Tab, TabNames);
+            if (tab != Tab)
+            {
+                _deferred = () =>
+                {
+                    Tab = tab;
+                    _scroll = Vector2.zero;
+                };
+            }
+            GUILayout.Space(10f);
+            _scroll = GUILayout.BeginScrollView(_scroll, false, false);
+            switch (Tab)
+            {
+                case 0:
+                    DrawDisplay();
+                    break;
+                case 1:
+                    DrawGraphics();
+                    break;
+                case 2:
+                    DrawControls();
+                    break;
+                default:
+                    DrawSoundAndText();
+                    break;
+            }
+            GUILayout.EndScrollView();
+            GUILayout.Space(8f);
             GUILayout.BeginHorizontal();
-            GUILayout.Label("설정", UiKit.Title);
+            if (GUILayout.Button("기본값으로", UiKit.Button, GUILayout.Width(150f)))
+            {
+                _deferred = ResetAll;
+            }
             GUILayout.FlexibleSpace();
             bool saved = Time.unscaledTime < _savedNoticeUntil;
-            GUILayout.Label(saved ? "<color=" + UiKit.TagGood + ">저장됨 ✓</color>" : "바꾸면 바로 저장돼요", UiKit.Sub, GUILayout.ExpandWidth(false));
+            GUILayout.Label(saved ? "<color=" + UiKit.TagGood + ">저장됨 ✓</color>" : "바꾸면 바로 저장돼요", UiKit.RowLabelSub, GUILayout.ExpandWidth(false));
             GUILayout.EndHorizontal();
-            _scroll = GUILayout.BeginScrollView(_scroll, false, false);
+            UiKit.EndPanel();
+        }
 
-            Section("화면");
+        private void DrawDisplay()
+        {
             FullScreenMode[] modes = Modes;
             int mi = System.Array.IndexOf(modes, _pendingMode);
             if (mi < 0)
@@ -302,8 +338,10 @@ namespace SushiRun.Runtime
                 GameSettings.ApplyFrameRate();
             }
             Hint(GameSettings.VSync ? "수직 동기화가 켜져 있으면 모니터 주사율에 맞춰요." : " ");
+        }
 
-            Section("그래픽");
+        private void DrawGraphics()
+        {
             float rs = Slider("렌더 해상도", GameSettings.RenderScale, 0.5f, 1f, v => Mathf.RoundToInt(v * 100f) + "%");
             int ai = System.Array.IndexOf(GameSettings.MsaaChoices, GameSettings.Msaa);
             if (ai < 0)
@@ -320,13 +358,17 @@ namespace SushiRun.Runtime
                 GameSettings.ApplyGraphics();
             }
             GameSettings.Fov = Mathf.Round(Slider("시야각", GameSettings.Fov, 50f, 90f, v => Mathf.RoundToInt(v) + "°"));
+        }
 
-            Section("조작");
+        private void DrawControls()
+        {
             GameSettings.MouseSensitivity = Mathf.Round(Slider("마우스 감도", GameSettings.MouseSensitivity, 0.1f, 3f, v => v.ToString("0.0") + "x") * 10f) / 10f;
             GameSettings.PadSensitivity = Mathf.Round(Slider("패드 시점 감도", GameSettings.PadSensitivity, 0.1f, 3f, v => v.ToString("0.0") + "x") * 10f) / 10f;
             GameSettings.InvertY = OnOff("시점 상하 반전", GameSettings.InvertY);
+        }
 
-            Section("소리");
+        private void DrawSoundAndText()
+        {
             float vol = Slider("전체 음량", GameSettings.MasterVolume, 0f, 1f, v => Mathf.RoundToInt(v * 100f) + "%");
             if (!Mathf.Approximately(vol, GameSettings.MasterVolume))
             {
@@ -335,7 +377,6 @@ namespace SushiRun.Runtime
             }
             Hint("효과음·배경음은 아직 없어요 (들어오면 이 값을 따라요).");
 
-            Section("화면 글씨");
             int ui = NearestScale(GameSettings.UiScale);
             int nui = Choice("글씨 크기", ui, UiScales.Length, i => UiScales[i] <= 0f ? "자동" : Mathf.RoundToInt(UiScales[i] * 100f) + "%");
             if (nui != ui)
@@ -344,21 +385,6 @@ namespace SushiRun.Runtime
                 _deferred = () => GameSettings.UiScale = next; // 배율이 바뀌면 레이아웃이 달라져서 다음 프레임에
             }
             Hint("작은 창에서 글씨가 넘치면 75~90%로 줄여요.");
-
-            GUILayout.EndScrollView();
-            GUILayout.Space(6f);
-            GUILayout.BeginHorizontal();
-            if (GUILayout.Button("기본값으로", UiKit.Button, GUILayout.Width(150f)))
-            {
-                _deferred = ResetAll;
-            }
-            GUILayout.FlexibleSpace();
-            if (GUILayout.Button("저장하고 닫기  (O · Esc)", UiKit.Primary, GUILayout.MinWidth(240f)))
-            {
-                _deferred = Close;
-            }
-            GUILayout.EndHorizontal();
-            GUILayout.EndArea();
         }
 
         /// <summary>적용 확인 줄. _confirming은 Update에서만 바뀌어서 한 프레임 안에서는 컨트롤 수가 같아요.</summary>
@@ -380,6 +406,7 @@ namespace SushiRun.Runtime
             {
                 _deferred = KeepDisplay;
             }
+            GUILayout.Space(8f);
             if (GUILayout.Button("되돌리기", UiKit.Button))
             {
                 _deferred = RevertDisplay;
@@ -405,11 +432,6 @@ namespace SushiRun.Runtime
             return best;
         }
 
-        private static void Section(string title)
-        {
-            GUILayout.Label(title, UiKit.Section);
-        }
-
         private static void Hint(string text)
         {
             GUILayout.Label(text, UiKit.Sub);
@@ -421,11 +443,12 @@ namespace SushiRun.Runtime
         {
             GUILayout.BeginHorizontal(UiKit.Row);
             GUILayout.Label(label, UiKit.RowLabel, GUILayout.Width(LabelWidth));
+            GUILayout.FlexibleSpace();
             if (GUILayout.Button("‹", UiKit.Arrow))
             {
                 index = (index - 1 + count) % count;
             }
-            GUILayout.Label(name(index), UiKit.Center, GUILayout.MinWidth(150f), GUILayout.Height(42f));
+            GUILayout.Label(name(index), UiKit.Center, GUILayout.Width(220f), GUILayout.Height(46f));
             if (GUILayout.Button("›", UiKit.Arrow))
             {
                 index = (index + 1) % count;
@@ -438,7 +461,7 @@ namespace SushiRun.Runtime
         {
             GUILayout.BeginHorizontal(UiKit.Row);
             GUILayout.Label(label, UiKit.RowLabel, GUILayout.Width(LabelWidth));
-            value = GUILayout.HorizontalSlider(value, min, max, UiKit.Slider, UiKit.Thumb, GUILayout.MinWidth(150f));
+            value = UiKit.SliderBar(value, min, max, GUILayout.ExpandWidth(true));
             GUILayout.Label(text(value), UiKit.Center, GUILayout.Width(80f), GUILayout.Height(42f));
             GUILayout.EndHorizontal();
             return value;
@@ -449,7 +472,7 @@ namespace SushiRun.Runtime
             GUILayout.BeginHorizontal(UiKit.Row);
             GUILayout.Label(label, UiKit.RowLabel, GUILayout.Width(LabelWidth));
             GUILayout.FlexibleSpace();
-            value = GUILayout.Toggle(value, value ? "켜짐" : "꺼짐", UiKit.Toggle);
+            value = UiKit.Switch(value);
             GUILayout.EndHorizontal();
             return value;
         }
