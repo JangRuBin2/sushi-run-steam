@@ -97,6 +97,15 @@ namespace SushiRun.Runtime
             Build(kind);
         }
 
+        /// <summary>친구와 한 판에서 먼저 끝난 사람: 카메라만 친구를 따라가요 (다음 맵을 만들면 내 캐릭터로 돌아와요).</summary>
+        public void Spectate(SushiCharacter target)
+        {
+            if (_cam != null && _cam.Target != target)
+            {
+                _cam.SetTarget(target);
+            }
+        }
+
         /// <summary>이 캐릭터가 몇 번 봇인지 (플레이어·모르는 캐릭터는 -1).</summary>
         public int BotIndexOf(SushiCharacter ch)
         {
@@ -303,6 +312,7 @@ namespace SushiRun.Runtime
             }
             _level.MatchMode = matchMode;
             _level.Build();
+            AdBoards.Place(_level, kind);
 
             // 플레이어 (계란초밥) — 튜닝 객체를 그대로 써서 슬라이더가 바로 반영
             _player = CreateCharacter("Player", PlayerPaletteOverride ?? SushiPalette.Tamago, Move, Jelly);
@@ -698,7 +708,7 @@ namespace SushiRun.Runtime
         {
             if (Net != null && Net.Online)
             {
-                Net.Notice("한 판은 아직 혼자 플레이에서만 돼요");
+                Net.Match.HostStart(); // 친구와 한 판 (방장만)
                 return;
             }
             MatchDirector director = GetComponent<MatchDirector>();
@@ -859,7 +869,8 @@ namespace SushiRun.Runtime
             Menu open = OpenMenu;
 
             // 가운데 큰 글씨 (떨어짐·탈락·완주) — 창이 열려 있으면 숨겨요
-            if (_level != null && open == Menu.None)
+            bool matchOut = Net != null && Net.Online && _level != null && _level.IsOut(_player); // NetMatch가 결과를 보여 줘요
+            if (_level != null && open == Menu.None && !matchOut)
             {
                 string center = _level.CenterText(_player);
                 if (!string.IsNullOrEmpty(center))
@@ -1204,7 +1215,7 @@ namespace SushiRun.Runtime
             GUILayout.EndHorizontal();
 
             GUILayout.Label("메뉴", UiKit.Section);
-            HelpRow("M", "한 판 (라운드 3개, 봇과 함께)");
+            HelpRow("M", "한 판 (혼자면 봇과, 방에서는 친구와 · 방장만)");
             HelpRow("N", "친구와 플레이");
             HelpRow("O", "설정");
             HelpRow("K", "방 모드 바꾸기 (일반 / 스킬)");

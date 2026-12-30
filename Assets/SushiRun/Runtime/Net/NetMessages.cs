@@ -25,6 +25,33 @@ namespace SushiRun.Runtime
         public int Seq;
         public float StartTime; // 방장이 이 맵을 만든 시각 (방장 시계) — 판 타이머·주기 장애물 기준
         public float HostTime; // 보낸 순간 방장 시계 (참가자가 시계 차이를 재요)
+
+        // 한 판 라운드 (Round가 0이면 자유 플레이)
+        public byte Round;
+        public byte RoundCount;
+        public byte RoundKind; // Core.Rules.RoundKind
+        public byte Qualify;
+        public int[] Alive; // 이번 라운드를 뛰는 사람 (나머지는 구경)
+    }
+
+    /// <summary>서버 → 모두: 한 판 진행 상태 (누가 완주·탈락할 때마다).</summary>
+    public struct NetMatchMsg : IBroadcast
+    {
+        public int Seq; // 맵 번호 (서버가 채워요)
+        public byte Phase; // Core.Rules.MatchPhase
+        public byte StillIn;
+        public byte Total;
+        public int Winner; // 없으면 -1
+        public int[] Alive;
+        public int[] Ids; // Places와 같은 순서
+        public int[] Places; // 아직이면 0
+    }
+
+    /// <summary>클라이언트 → 서버: 이번 라운드에서 내가 완주(true)·탈락(false)했어요.</summary>
+    public struct NetResultMsg : IBroadcast
+    {
+        public int Seq;
+        public bool Finished;
     }
 
     /// <summary>서버 → 모두: 방장 맵 상태 (초당 4번). 회전체 각도·속도·멈춤 + 시계.</summary>

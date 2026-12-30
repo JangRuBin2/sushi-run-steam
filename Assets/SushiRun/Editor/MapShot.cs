@@ -129,6 +129,55 @@ namespace SushiRun.Editor
             EditorApplication.Exit(0);
         }
 
+        /// <summary>광고판 확인: 맵 15개를 광고판과 함께 만들어, 달리는 눈높이에서 찍어요 (레이스 3장, 생존·결승 2장). -only ShariFight,RiceCooker 로 일부만.</summary>
+        public static void Ads()
+        {
+            string dir = Arg("-shotDir", "shots");
+            Directory.CreateDirectory(dir);
+            Ad<RotatingBeltLevel>(dir, FeelPrototype.LevelKind.RotatingBelt);
+            Ad<SinkRaceLevel>(dir, FeelPrototype.LevelKind.SinkRace);
+            Ad<SpaceRaceLevel>(dir, FeelPrototype.LevelKind.SpaceRace);
+            Ad<SoySwampLevel>(dir, FeelPrototype.LevelKind.SoySwamp);
+            Ad<RamenRapidsLevel>(dir, FeelPrototype.LevelKind.RamenRapids);
+            Ad<DessertFridgeLevel>(dir, FeelPrototype.LevelKind.DessertFridge);
+            Ad<BouncyCastleLevel>(dir, FeelPrototype.LevelKind.BouncyCastle);
+            Ad<LanternBridgeLevel>(dir, FeelPrototype.LevelKind.LanternBridge);
+            Ad<SurfRaceLevel>(dir, FeelPrototype.LevelKind.SurfRace);
+            Ad<RiceCookerLevel>(dir, FeelPrototype.LevelKind.RiceCooker);
+            Ad<FishMarketLevel>(dir, FeelPrototype.LevelKind.FishMarket);
+            Ad<ShariFightLevel>(dir, FeelPrototype.LevelKind.ShariFight);
+            Ad<SkewerShowdownLevel>(dir, FeelPrototype.LevelKind.SkewerShowdown);
+            Ad<TeaGardenLevel>(dir, FeelPrototype.LevelKind.TeaGarden);
+            Ad<OnsenLevel>(dir, FeelPrototype.LevelKind.Onsen);
+            Debug.Log("MAPSHOT_DONE");
+            EditorApplication.Exit(0);
+        }
+
+        private static void Ad<T>(string dir, FeelPrototype.LevelKind kind) where T : PrototypeLevel
+        {
+            string only = Arg("-only", "");
+            if (only.Length > 0 && !only.Contains(kind.ToString()))
+            {
+                return;
+            }
+            PrototypeLevel lvl = NewScene().AddComponent<T>();
+            lvl.Build();
+            AdBoards.Place(lvl, kind);
+            PlaceCharacters(lvl);
+            string file = Path.Combine(dir, "ads_" + kind);
+            if (System.Array.IndexOf(MatchDirector.Races, kind) >= 0)
+            {
+                Shot(new Vector3(0f, 4f, 4f), new Vector3(0f, 2f, 24f), file + "_1.png");
+                Shot(new Vector3(0f, 4f, 36f), new Vector3(0f, 2f, 56f), file + "_2.png");
+                Shot(new Vector3(0f, 4f, 70f), new Vector3(0f, 2f, 90f), file + "_3.png");
+            }
+            else
+            {
+                Shot(new Vector3(-3f, 4f, -9f), new Vector3(3f, 2f, 5f), file + "_1.png");
+                Shot(new Vector3(0f, 4f, 9f), new Vector3(0f, 2f, -5f), file + "_2.png");
+            }
+        }
+
         private static void RaceShots(PrototypeLevel lvl, string dir, string prefix)
         {
             lvl.Build();
