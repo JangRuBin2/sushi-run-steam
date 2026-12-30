@@ -863,6 +863,7 @@ namespace SushiRun.Runtime
         private void OnGUI()
         {
             UiKit.Ensure();
+            GUI.depth = 5; // 창 뒤 배경을 여기서 그려서 다른 창(설정·친구와 플레이)보다 뒤
             Vector2 size = UiKit.BeginScaled();
             float w = size.x;
             float h = size.y;
@@ -882,6 +883,14 @@ namespace SushiRun.Runtime
             // 큰 창(설정·친구와 플레이·도움말)이 열려 있으면 HUD는 그리지 않아요 — 글씨가 겹치지 않게
             if (open == Menu.Settings || open == Menu.Net || open == Menu.Help || open == Menu.Maps || open == Menu.Pause || open == Menu.Title)
             {
+                if (open != Menu.Title)
+                {
+                    if (_returnTo == Menu.Title)
+                    {
+                        DrawTitleArt(w, h); // 시작 화면에서 연 창은 뒤에 시작 화면 그림
+                    }
+                    Dim(w, h, 0.45f);
+                }
                 if (open == Menu.Help)
                 {
                     DrawHelp(w, h);
@@ -919,16 +928,16 @@ namespace SushiRun.Runtime
             {
                 return;
             }
-            GUILayout.BeginArea(new Rect(12f, 12f, Mathf.Min(440f, w - 24f), 400f));
+            GUILayout.BeginArea(new Rect(12f, 12f, Mathf.Min(400f, w - 24f), 400f));
             GUILayout.BeginVertical(UiKit.Card);
             string status = _level.StatusText(_player);
             int nl = status.IndexOf('\n');
             string title = nl >= 0 ? status.Substring(0, nl) : status;
             string rest = nl >= 0 ? status.Substring(nl + 1) : "";
-            GUILayout.Label("<b>" + title + "</b>", UiKit.Body);
+            GUILayout.Label(title, UiKit.HudTitle);
             if (rest.Length > 0)
             {
-                GUILayout.Label(rest, UiKit.Sub);
+                GUILayout.Label(rest, UiKit.HudSub);
             }
             if (_player != null)
             {
@@ -936,21 +945,21 @@ namespace SushiRun.Runtime
                 if (_playerAttack != null)
                 {
                     float cd = _playerAttack.CooldownRemaining;
-                    line = cd > 0f ? string.Format("공격 {0:0.0}초", cd) : "<color=#8CEB8C>공격 준비</color> " + UiKit.KeyText("F", "");
+                    line = cd > 0f ? string.Format("공격 {0:0.0}초", cd) : "<color=" + UiKit.HudGood + ">공격 준비</color> " + UiKit.KeyText("F", "");
                 }
                 if (_playerSkill != null && _playerSkill.HasSkill)
                 {
                     float scd = _playerSkill.CooldownRemaining;
                     string sname = SkillAbility.NameOf(_playerSkill.Kind);
-                    line += "   " + (scd > 0f ? string.Format("{0} {1:0.0}초", sname, scd) : "<color=#8CEB8C>" + sname + "</color> " + UiKit.KeyText("Q", ""));
+                    line += "   " + (scd > 0f ? string.Format("{0} {1:0.0}초", sname, scd) : "<color=" + UiKit.HudGood + ">" + sname + "</color> " + UiKit.KeyText("Q", ""));
                 }
                 if (RoomMode == MatchMode.Skill)
                 {
-                    line += "   <color=#FFBD4D>스킬 모드</color>";
+                    line += "   <color=" + UiKit.HudYellow + ">스킬 모드</color>";
                 }
                 if (line.Length > 0)
                 {
-                    GUILayout.Label(line, UiKit.Body);
+                    GUILayout.Label(line, UiKit.HudBody);
                 }
             }
             GUILayout.EndVertical();
@@ -964,63 +973,39 @@ namespace SushiRun.Runtime
             string l2 = UiKit.KeyText("Esc", "메뉴 (친구와 플레이 · 맵 고르기 · 설정)") + "   " + UiKit.KeyText("H", "도움말");
             if (Cursor.lockState != CursorLockMode.Locked)
             {
-                l2 += "   <color=#C9BBA6>화면 클릭 = 마우스 시점</color>";
+                l2 += "   <color=" + UiKit.HudSoft + ">화면 클릭 = 마우스 시점</color>";
             }
-            float bw = Mathf.Min(760f, w - 24f);
+            float bw = Mathf.Min(620f, w - 24f);
             GUILayout.BeginArea(new Rect(12f, h - 92f, bw, 84f));
             GUILayout.FlexibleSpace();
             GUILayout.BeginVertical(UiKit.Card);
-            GUILayout.Label(l1, UiKit.Sub);
-            GUILayout.Label(l2, UiKit.Sub);
+            GUILayout.Label(l1, UiKit.HudSub);
+            GUILayout.Label(l2, UiKit.HudSub);
             GUILayout.EndVertical();
             GUILayout.EndArea();
         }
 
         // ───────────── 시작 화면 · Esc 메뉴 · 맵 고르기 ─────────────
 
-        private GUIStyle _bigButton;
-        private GUIStyle _bigPrimary;
-        private GUIStyle _logo;
-        private GUIStyle _uiKitSeen;
         private Texture2D _titleBg;
         private Texture2D _titleLogo;
-
-        private void EnsureMenuStyles()
-        {
-            if (_bigButton != null && _uiKitSeen == UiKit.Button)
-            {
-                return;
-            }
-            _uiKitSeen = UiKit.Button;
-            _bigButton = new GUIStyle(UiKit.Button) { fontSize = 20, fixedHeight = 50f, margin = new RectOffset(0, 0, 5, 5) };
-            _bigPrimary = new GUIStyle(UiKit.Primary) { fontSize = 20, fixedHeight = 50f, margin = new RectOffset(0, 0, 5, 5) };
-            _logo = new GUIStyle(UiKit.Big) { fontSize = 72 };
-        }
+        private readonly Dictionary<LevelKind, Texture2D> _thumbs = new Dictionary<LevelKind, Texture2D>();
 
         private static void Dim(float w, float h, float alpha)
         {
             Color c = GUI.color;
-            GUI.color = new Color(0f, 0f, 0f, alpha);
+            GUI.color = new Color(0.06f, 0.09f, 0.18f, alpha);
             GUI.DrawTexture(new Rect(0f, 0f, w, h), Texture2D.whiteTexture);
             GUI.color = c;
         }
 
-        private bool BigButton(string text, bool primary = false)
+        private void DrawTitleArt(float w, float h)
         {
-            return GUILayout.Button(text, primary ? _bigPrimary : _bigButton);
-        }
-
-        /// <summary>시작 화면: 혼자 연습 · 한 판 · 친구와 하기 · 설정 · 종료.</summary>
-        private void DrawTitle(float w, float h)
-        {
-            EnsureMenuStyles();
             if (_titleBg == null)
             {
                 _titleBg = Resources.Load<Texture2D>("Title/title_bg"); // Codex 그림 (원본 C:\hobby\_assets\sushi-run-key-art)
                 _titleLogo = Resources.Load<Texture2D>("Title/logo_ko");
             }
-            float top = h * 0.06f;
-            float logoH = 110f;
             if (_titleBg != null)
             {
                 GUI.DrawTexture(new Rect(0f, 0f, w, h), _titleBg, ScaleMode.ScaleAndCrop); // 화면 비율이 달라도 꽉 채움
@@ -1029,103 +1014,164 @@ namespace SushiRun.Runtime
             {
                 Dim(w, h, 0.45f);
             }
+        }
+
+        /// <summary>시작 화면: 혼자 연습 · 한 판 · 친구와 하기 · 설정 · 종료. 그림 속 초밥들을 가리지 않게 가운데 위쪽에만 놓아요.</summary>
+        private void DrawTitle(float w, float h)
+        {
+            DrawTitleArt(w, h);
+            float top = h * 0.035f;
+            float logoH = h * 0.25f;
             if (_titleLogo != null)
             {
-                float lw = logoH * _titleLogo.width / _titleLogo.height;
-                GUI.DrawTexture(new Rect((w - lw) * 0.5f, top, lw, logoH), _titleLogo, ScaleMode.ScaleToFit);
+                GUI.DrawTexture(new Rect(0f, top, w, logoH), _titleLogo, ScaleMode.ScaleToFit);
             }
             else
             {
-                UiKit.ShadowLabel(new Rect(0f, top, w, logoH), "스시런", _logo);
+                UiKit.ShadowLabel(new Rect(0f, top, w, logoH), "스시런", UiKit.Big);
             }
-            UiKit.ShadowLabel(new Rect(0f, top + logoH + 2f, w, 30f), "물리 파티 레이스 · 개발 빌드", UiKit.Center);
 
-            float pw = Mathf.Min(380f, w - 24f);
-            float menuTop = top + logoH + 44f;
-            GUILayout.BeginArea(new Rect((w - pw) * 0.5f, menuTop, pw, h - menuTop - 8f));
-            GUILayout.BeginVertical(UiKit.Panel);
-            if (BigButton("친구와 하기", true))
+            float bw = Mathf.Min(430f, w - 24f);
+            float x = (w - bw) * 0.5f;
+            float y = top + logoH + h * 0.02f;
+            if (GUI.Button(new Rect(x, y, bw, 66f), "친구와 하기", UiKit.BigPrimary))
             {
                 OpenFrom(Menu.Net, Menu.Title);
             }
-            if (BigButton("혼자 하기 (봇과 한 판)"))
+            y += 76f;
+            if (GUI.Button(new Rect(x, y, bw, 54f), "혼자 하기 (봇과 한 판)", UiKit.BigButton))
             {
                 EnterGame();
                 StartSoloMatch();
             }
-            if (BigButton("연습 (맵 고르기)"))
+            y += 64f;
+            if (GUI.Button(new Rect(x, y, bw, 54f), "연습 (맵 고르기)", UiKit.BigButton))
             {
                 OpenFrom(Menu.Maps, Menu.Title);
             }
-            if (BigButton("설정"))
+
+            // 덜 쓰는 것은 구석으로
+            if (GUI.Button(new Rect(w - 268f, h - 58f, 104f, 40f), "설정", UiKit.HudButton))
             {
                 OpenFrom(Menu.Settings, Menu.Title);
             }
-            if (BigButton("게임 종료"))
+            if (GUI.Button(new Rect(w - 156f, h - 58f, 138f, 40f), "게임 종료", UiKit.HudButton))
             {
                 Quit();
             }
-            GUILayout.EndVertical();
-            GUILayout.EndArea();
-
-            string steam = SteamSession.Online ? "스팀: " + SteamSession.PersonaName : "<color=#FF8C73>스팀 꺼짐</color> — 친구와 하려면 스팀을 켜고 게임을 다시 실행하세요";
-            UiKit.ShadowLabel(new Rect(0f, h - 40f, w, 30f), steam, UiKit.Center);
+            string steam = SteamSession.Online ? "스팀: " + SteamSession.PersonaName : "<color=" + UiKit.HudWarn + ">스팀 꺼짐</color> — 친구와 하려면 스팀을 켜고 게임을 다시 실행하세요";
+            float sw = Mathf.Min(UiKit.Pill.CalcSize(new GUIContent(steam)).x, w - 300f);
+            UiKit.PillLabel(new Rect(18f, h - 58f, sw, 40f), steam);
         }
 
         /// <summary>Esc 메뉴. 게임은 멈추지 않아요 (친구와 플레이 중에도 같은 메뉴).</summary>
         private void DrawPause(float w, float h)
         {
-            EnsureMenuStyles();
-            Dim(w, h, 0.35f);
             bool online = Net != null && Net.Online;
-            float pw = Mathf.Min(380f, w - 24f);
-            GUILayout.BeginArea(new Rect((w - pw) * 0.5f, Mathf.Max(8f, h * 0.12f), pw, h - Mathf.Max(16f, h * 0.12f + 8f)));
-            GUILayout.BeginVertical(UiKit.Panel);
+            float pw = Mathf.Min(400f, w - 24f);
+            float ph = Mathf.Min(450f, h - 24f);
+            GUILayout.BeginArea(new Rect((w - pw) * 0.5f, (h - ph) * 0.5f, pw, ph), UiKit.Panel);
             GUILayout.Label("메뉴", UiKit.Title);
             GUILayout.Label(MapName(CurrentKind) + (online ? " · 친구와 플레이 중" : ""), UiKit.Sub);
-            GUILayout.Space(6f);
-            if (BigButton("계속하기  (Esc)", true))
+            GUILayout.Space(12f);
+            if (GUILayout.Button("계속하기  (Esc)", UiKit.BigPrimary))
             {
                 EnterGame();
             }
-            if (BigButton(online ? "방 · 친구 초대" : "친구와 플레이"))
+            GUILayout.Space(6f);
+            if (GUILayout.Button(online ? "방 · 친구 초대" : "친구와 플레이", UiKit.Button))
             {
                 OpenFrom(Menu.Net, Menu.Pause);
             }
-            if (BigButton("맵 고르기"))
+            if (GUILayout.Button("맵 고르기", UiKit.Button))
             {
                 OpenFrom(Menu.Maps, Menu.Pause);
             }
-            if (BigButton("설정"))
+            if (GUILayout.Button("설정", UiKit.Button))
             {
                 OpenFrom(Menu.Settings, Menu.Pause);
             }
-            if (BigButton("도움말 · 조작법"))
+            if (GUILayout.Button("도움말 · 조작법", UiKit.Button))
             {
                 OpenFrom(Menu.Help, Menu.Pause);
             }
-            if (BigButton(online ? "방 나가고 메인 화면으로" : "메인 화면으로"))
+            GUILayout.FlexibleSpace();
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button(online ? "방 나가고 메인 화면으로" : "메인 화면으로", UiKit.Button))
             {
                 GoToTitle();
             }
-            if (BigButton("게임 종료"))
+            if (GUILayout.Button("게임 종료", UiKit.Button, GUILayout.Width(112f)))
             {
                 Quit();
             }
-            GUILayout.EndVertical();
+            GUILayout.EndHorizontal();
             GUILayout.EndArea();
         }
 
-        /// <summary>맵 고르기 · 한 판 (혼자 · 방장).</summary>
+        private static string RoundName(LevelKind kind, out Color color)
+        {
+            if (System.Array.IndexOf(MatchDirector.Races, kind) >= 0)
+            {
+                color = new Color(0.16f, 0.47f, 0.86f);
+                return "레이스";
+            }
+            if (System.Array.IndexOf(MatchDirector.Survivals, kind) >= 0)
+            {
+                color = new Color(0.12f, 0.58f, 0.33f);
+                return "생존";
+            }
+            color = new Color(0.86f, 0.30f, 0.20f);
+            return "결승";
+        }
+
+        private bool MapCard(LevelKind kind, float cw, float ch)
+        {
+            Rect r = GUILayoutUtility.GetRect(cw, ch, GUILayout.Width(cw), GUILayout.Height(ch));
+            bool hit = GUI.Button(r, GUIContent.none, kind == CurrentKind ? UiKit.MapCardOn : UiKit.MapCard);
+            Texture2D tex;
+            if (!_thumbs.TryGetValue(kind, out tex))
+            {
+                tex = Resources.Load<Texture2D>("MapThumbs/" + kind);
+                _thumbs[kind] = tex;
+            }
+            const float pad = 6f;
+            const float nameH = 34f;
+            if (tex != null)
+            {
+                UiKit.RoundImage(new Rect(r.x + pad, r.y + pad, r.width - pad * 2f, r.height - nameH - pad), tex, 13f);
+            }
+            Color tag;
+            string round = RoundName(kind, out tag);
+            var tr = new Rect(r.x + pad + 7f, r.y + pad + 7f, 58f, 25f);
+            UiKit.RoundFill(tr, tag, 12f);
+            GUI.Label(tr, "<size=14><color=#FFFFFF>" + round + "</color></size>", UiKit.Center);
+            GUI.Label(new Rect(r.x, r.yMax - nameH, r.width, nameH), MapName(kind), UiKit.Center);
+            return hit;
+        }
+
         private void DrawMaps(float w, float h)
         {
-            EnsureMenuStyles();
             bool online = Net != null && Net.Online;
             bool canPick = !online || Net.Session.IsServer;
-            float pw = Mathf.Min(720f, w - 16f);
-            GUILayout.BeginArea(new Rect((w - pw) * 0.5f, 8f, pw, h - 16f), UiKit.Panel);
+            float pw = Mathf.Min(1060f, w - 32f);
+            const float gap = 12f;
+            int cols = pw > 900f ? 5 : pw > 640f ? 4 : 3;
+            int rows = (MenuMaps.Length + cols - 1) / cols;
+            float cw = Mathf.Floor((pw - 56f - gap * (cols - 1)) / cols);
+            float ch = Mathf.Round(cw * 0.56f) + 40f;
+            float need = canPick ? (online ? 144f : 192f) + rows * (ch + gap) : 170f;
+            float ph = Mathf.Min(need, h - 40f);
+            if (ph < need)
+            {
+                cw -= Mathf.Ceil(16f / cols); // 스크롤 막대 자리
+            }
+            GUILayout.BeginArea(new Rect((w - pw) * 0.5f, (h - ph) * 0.5f, pw, ph), UiKit.Panel);
+            GUILayout.BeginHorizontal();
             GUILayout.Label("맵 고르기", UiKit.Title);
-            _mapsScroll = GUILayout.BeginScrollView(_mapsScroll, false, false);
+            GUILayout.FlexibleSpace();
+            bool close = GUILayout.Button("닫기  (Esc)", UiKit.Button, GUILayout.Width(140f));
+            GUILayout.EndHorizontal();
             if (!canPick)
             {
                 GUILayout.Label("친구와 플레이 중에는 방장이 맵을 골라요.", UiKit.Body);
@@ -1134,56 +1180,52 @@ namespace SushiRun.Runtime
             {
                 if (!online)
                 {
-                    GUILayout.Label("한 판", UiKit.Section);
-                    if (BigButton("봇과 한 판 하기 (레이스 → 생존 → 결승)", true))
+                    GUILayout.Space(4f);
+                    if (GUILayout.Button("봇과 한 판 하기 (레이스 → 생존 → 결승)", UiKit.Primary))
                     {
                         EnterGame();
                         StartSoloMatch();
                     }
                 }
                 GUILayout.Label(online ? "방 맵 (모두 같이 바뀌어요)" : "연습할 맵", UiKit.Section);
-                const int cols = 3;
+                _mapsScroll = GUILayout.BeginScrollView(_mapsScroll, false, false);
                 for (int i = 0; i < MenuMaps.Length; i += cols)
                 {
                     GUILayout.BeginHorizontal();
-                    for (int c = 0; c < cols; c++)
+                    for (int c = 0; c < cols && i + c < MenuMaps.Length; c++)
                     {
-                        int k = i + c;
-                        if (k >= MenuMaps.Length)
+                        if (c > 0)
                         {
-                            GUILayout.Label("", GUILayout.Width((pw - 60f) / cols));
-                            continue;
+                            GUILayout.Space(gap);
                         }
-                        LevelKind kind = MenuMaps[k];
-                        GUIStyle style = kind == CurrentKind ? UiKit.Primary : UiKit.Button;
-                        if (GUILayout.Button(MapName(kind), style, GUILayout.Width((pw - 60f) / cols)))
+                        LevelKind kind = MenuMaps[i + c];
+                        if (MapCard(kind, cw, ch))
                         {
                             EnterGame();
                             PickMap(kind);
                         }
                     }
+                    GUILayout.FlexibleSpace();
                     GUILayout.EndHorizontal();
+                    GUILayout.Space(gap);
                 }
+                GUILayout.EndScrollView();
             }
-            GUILayout.EndScrollView();
-            GUILayout.Space(6f);
-            GUILayout.BeginHorizontal();
-            GUILayout.FlexibleSpace();
-            if (GUILayout.Button("닫기  (Esc)", UiKit.Button, GUILayout.MinWidth(180f)))
+            GUILayout.EndArea();
+            if (close)
             {
                 Menu back = _returnTo;
                 CloseAllMenus();
                 _returnTo = back;
             }
-            GUILayout.EndHorizontal();
-            GUILayout.EndArea();
         }
 
         /// <summary>H: 전체 조작법 · 맵 목록.</summary>
         private void DrawHelp(float w, float h)
         {
-            float pw = Mathf.Min(760f, w - 16f);
-            GUILayout.BeginArea(new Rect((w - pw) * 0.5f, 8f, pw, h - 16f), UiKit.Panel);
+            float pw = Mathf.Min(760f, w - 32f);
+            float ph = Mathf.Min(820f, h - 40f);
+            GUILayout.BeginArea(new Rect((w - pw) * 0.5f, (h - ph) * 0.5f, pw, ph), UiKit.Panel);
             GUILayout.Label("도움말", UiKit.Title);
             _helpScroll = GUILayout.BeginScrollView(_helpScroll, false, false);
 
@@ -1201,13 +1243,16 @@ namespace SushiRun.Runtime
             GUILayout.BeginHorizontal();
             for (int col = 0; col < 2; col++)
             {
-                GUILayout.BeginVertical(GUILayout.Width((pw - 60f) * 0.5f));
+                GUILayout.BeginVertical(GUILayout.Width((pw - 96f) * 0.5f));
                 for (int r = 0; r < rows; r++)
                 {
                     int i = col * rows + r;
                     if (i < MapKeys.GetLength(0))
                     {
-                        GUILayout.Label(UiKit.KeyText(MapKeys[i, 0], MapKeys[i, 1]), UiKit.Body);
+                        GUILayout.BeginHorizontal(UiKit.Row);
+                        GUILayout.Label(MapKeys[i, 0], UiKit.Key, GUILayout.Width(40f));
+                        GUILayout.Label(MapKeys[i, 1], UiKit.Body);
+                        GUILayout.EndHorizontal();
                     }
                 }
                 GUILayout.EndVertical();
@@ -1244,8 +1289,8 @@ namespace SushiRun.Runtime
 
         private static void HelpRow(string key, string what)
         {
-            GUILayout.BeginHorizontal();
-            GUILayout.Label(key, UiKit.Key, GUILayout.Width(190f));
+            GUILayout.BeginHorizontal(UiKit.Row);
+            GUILayout.Label(key, UiKit.Key, GUILayout.Width(170f));
             GUILayout.Label(what, UiKit.Body);
             GUILayout.EndHorizontal();
         }
@@ -1316,7 +1361,7 @@ namespace SushiRun.Runtime
         private static float Slider(string label, float value, float min, float max)
         {
             GUILayout.Label(label, UiKit.Sub);
-            GUILayout.BeginHorizontal();
+            GUILayout.BeginHorizontal(GUILayout.Height(42f));
             float v = GUILayout.HorizontalSlider(value, min, max, UiKit.Slider, UiKit.Thumb);
             GUILayout.Label(v.ToString("0.00"), UiKit.Body, GUILayout.Width(56f));
             GUILayout.EndHorizontal();

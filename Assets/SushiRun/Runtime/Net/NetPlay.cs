@@ -733,14 +733,17 @@ namespace SushiRun.Runtime
             UiKit.Ensure();
             if (_nameStyle == null)
             {
-                _nameStyle = new GUIStyle(UiKit.Center) { fontSize = 16, wordWrap = false };
+                _nameStyle = new GUIStyle(UiKit.Outline) { fontSize = 16, wordWrap = false };
             }
             Vector2 size = UiKit.BeginScaled();
             float scale = GameSettings.GuiScale();
             float w = size.x;
             float h = size.y;
 
-            DrawNames(scale);
+            if (Game == null || Game.OpenMenu == FeelPrototype.Menu.None || Game.OpenMenu == FeelPrototype.Menu.Tuning)
+            {
+                DrawNames(scale); // 창 위에 이름표가 겹치지 않게
+            }
 
             if (Time.unscaledTime < _noticeUntil && !string.IsNullOrEmpty(_notice))
             {
@@ -753,7 +756,7 @@ namespace SushiRun.Runtime
                 string label = Online
                     ? string.Format("친구와 플레이 {0}명 · {1} · 초대", _rosterIds.Length, Session.IsServer ? "방장" : "참가")
                     : "친구와 플레이 · 초대";
-                if (GUI.Button(new Rect(w - 372f, 12f, 360f, 40f), label, Online ? UiKit.Button : UiKit.Primary))
+                if (GUI.Button(new Rect(w - 292f, 12f, 280f, 40f), label, UiKit.HudButton))
                 {
                     Game.ToggleMenu(FeelPrototype.Menu.Net);
                 }
@@ -791,16 +794,17 @@ namespace SushiRun.Runtime
 
         private void DrawPanel(float w, float h)
         {
-            float pw = Mathf.Min(600f, w - 16f);
-            GUILayout.BeginArea(new Rect((w - pw) * 0.5f, 8f, pw, h - 16f), UiKit.Panel);
+            float pw = Mathf.Min(640f, w - 32f);
+            float ph = Mathf.Min(Online ? 700f : 560f, h - 40f);
+            GUILayout.BeginArea(new Rect((w - pw) * 0.5f, (h - ph) * 0.5f, pw, ph), UiKit.Panel);
             GUILayout.BeginHorizontal();
             GUILayout.Label("친구와 플레이", UiKit.Title);
             GUILayout.FlexibleSpace();
-            GUILayout.Label(SteamSession.Online ? "스팀: " + SteamSession.PersonaName : "<color=#FF8C73>스팀 꺼짐</color>", UiKit.Sub, GUILayout.ExpandWidth(false));
+            GUILayout.Label(SteamSession.Online ? "스팀: " + SteamSession.PersonaName : "<color=" + UiKit.TagWarn + ">스팀 꺼짐</color>", UiKit.Sub, GUILayout.ExpandWidth(false));
             GUILayout.EndHorizontal();
             if (!SteamSession.Online)
             {
-                GUILayout.Label("<color=#FF8C73>스팀을 켠 뒤 게임을 다시 실행해야 친구와 할 수 있어요.</color>", UiKit.Body);
+                GUILayout.Label("<color=" + UiKit.TagWarn + ">스팀을 켠 뒤 게임을 다시 실행해야 친구와 할 수 있어요.</color>", UiKit.Body);
             }
             if (!string.IsNullOrEmpty(Session.Status) && Session.Status != "혼자 플레이")
             {
@@ -835,8 +839,8 @@ namespace SushiRun.Runtime
                 }
                 foreach (NetSession.FriendRoom room in _friendRooms)
                 {
-                    GUILayout.BeginHorizontal();
-                    GUILayout.Label(room.Name + " 님의 방", UiKit.Body);
+                    GUILayout.BeginHorizontal(UiKit.Row);
+                    GUILayout.Label(room.Name + " 님의 방", UiKit.RowLabel);
                     GUILayout.FlexibleSpace();
                     if (GUILayout.Button("참가", UiKit.Primary, GUILayout.Width(120f)))
                     {
@@ -903,15 +907,17 @@ namespace SushiRun.Runtime
                 for (int i = 0; i < _rosterIds.Length; i++)
                 {
                     string name = i < _rosterNames.Length ? _rosterNames[i] : "?";
-                    string tag = i == 0 ? "  <color=#C9BBA6>방장</color>" : "";
-                    string me = _rosterIds[i] == Session.LocalId ? "  <color=#FFBD4D>← 나</color>" : "";
+                    string tag = i == 0 ? "  <color=" + UiKit.TagSoft + ">방장</color>" : "";
+                    string me = _rosterIds[i] == Session.LocalId ? "  <color=" + UiKit.TagOrange + ">← 나</color>" : "";
                     NetPuppet p;
                     string lag = "";
                     if (_puppets.TryGetValue(_rosterIds[i], out p) && p != null && p.SinceLast > 1f)
                     {
-                        lag = "  <color=#FF8C73>응답 없음</color>";
+                        lag = "  <color=" + UiKit.TagWarn + ">응답 없음</color>";
                     }
+                    GUILayout.BeginHorizontal(UiKit.Row);
                     GUILayout.Label((i + 1) + ". " + name + tag + me + lag, UiKit.Body);
+                    GUILayout.EndHorizontal();
                 }
                 if (_rosterIds.Length < NetSession.MaxPlayers)
                 {
@@ -953,7 +959,7 @@ namespace SushiRun.Runtime
                     {
                         _lobbyMap = StepMap(_lobbyMap, -1);
                     }
-                    GUILayout.Label(FeelPrototype.MapName(_lobbyMap), UiKit.Center, GUILayout.ExpandWidth(true), GUILayout.Height(38f));
+                    GUILayout.Label(FeelPrototype.MapName(_lobbyMap), UiKit.Center, GUILayout.ExpandWidth(true), GUILayout.Height(42f));
                     if (GUILayout.Button("▶", UiKit.Arrow))
                     {
                         _lobbyMap = StepMap(_lobbyMap, 1);
